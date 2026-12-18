@@ -1,0 +1,31 @@
+services:
+  mealplanner:
+    # Builds from the local Dockerfile. Comment this out and use the
+    # pre-built ghcr.io image below if you prefer not to build.
+    build: .
+    image: ghcr.io/at345345/meal_planner_v2:latest
+    container_name: mealplanner
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+    extra_hosts:
+      # Lets the container reach services on the Docker host (Linux)
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Public URL of this instance (used in shared-recipe emails/links)
+      - BASE_URL=http://localhost:5000
+      # Optional: Ollama-compatible LLM endpoint for AI features
+      # (remove/comment these if you don't run Ollama — AI features will be unavailable,
+      #  everything else works fine)
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - OLLAMA_MODEL=gemma4:e4b
+      # Optional: MinIO image uploader service
+      - MINIO_UPLOADER_URL=http://host.docker.internal:11461
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

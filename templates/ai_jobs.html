@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block title %}AI Jobs Queue - MealPlanner{% endblock %}
+
+{% block extra_head %}
+
+{% endblock %}
+
+{% block content %}
+<div class="jobs-container">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h1>AI Processing Queue</h1>
+        <button class="refresh-btn" onclick="location.reload()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+
+    {% if jobs %}
+        {% for job in jobs %}
+        <div class="job-card">
+            <div class="job-header">
+                <span class="job-id">Job #{{ job.id }}</span>
+                <span class="job-status status-{{ job.data.status }}">{{ job.data.status }}</span>
+            </div>
+            <div class="job-body">
+                <div class="job-recipe">
+                    <i class="fas fa-utensils"></i> {{ job.data.filename }}
+                </div>
+                <div class="job-meta">
+                    <span><i class="far fa-calendar-alt"></i> {{ job.data.created_at[:16].replace('T', ' ') if job.data.created_at else 'Unknown' }}</span>
+                    {% if job.data.updated_at %}
+                    <span><i class="far fa-clock"></i> Updated: {{ job.data.updated_at[11:19] }}</span>
+                    {% endif %}
+                </div>
+
+                {% if job.data.status == 'running' or job.data.status == 'processing' %}
+                <div class="job-progress-container">
+                    <div class="job-progress-bar" style="width: {{ job.data.progress if job.data.progress else 50 }}%"></div>
+                </div>
+                {% endif %}
+
+                {% if job.data.status == 'failed' and job.data.error %}
+                <div class="job-error">
+                    <strong>Error:</strong> {{ job.data.error }}
+                </div>
+                {% endif %}
+
+                <div class="action-links">
+                    <a href="{{ url_for('recipe_detail', filename=job.data.filename) }}" class="btn-view">
+                        View Recipe <i class="fas fa-arrow-right"></i>
+                    </a>
+                    {% if job.data.status == 'completed' %}
+                    <button class="btn btn-sm btn-success" onclick="openComparison('{{ job.id }}')">
+                        <i class="fas fa-columns"></i> Review Changes
+                    </button>
+                    {% endif %}
+                    <button class="btn btn-sm btn-outline-danger" onclick="discardJob('{{ job.id }}')">
+                        <i class="fas fa-trash"></i> Discard
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <i class="fas fa-robot"></i>
+            <h3>No AI jobs found</h3>
+            <p>Jobs will appear here once you request recipe customizations.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Comparison Modal -->
+<div id="comparisonModal" class="modal">
+    <div class="modal-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 id="modal-title" style="margin: 0;">Review AI Changes</h3>
+            <div style="display: flex; gap: 15px; align-items: center;">
+                <div class="sync-scroll-control">
+                    <span>Sync Scroll</span>
+                    <label class="switch" class="md-label">
+                        <input type="checkbox" id="syncScrollToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="btn-group">
+                    <button id="toggle-md-btn" class="btn btn-sm btn-outline-secondary active" onclick="setComparisonMode('markdown')">Markdown</button>
+                    <button id="toggle-rendered-btn" class="btn btn-sm btn-outline-secondary" onclick="setComparisonMode('rendered')">Rendered</button>
+                </div>
+                <button class="btn btn-sm btn-secondary" onclick="closeComparisonModal()">&times;</button>
+            </div>
+        </div>
+
+        <div class="comparison-grid">
+            <div class="comparison-pane">
+                <div class="comparison-header">Original</div>
+                <div id="comparison-original" class="comparison-content"></div>
+            </div>
+            <div class="comparison-pane">
+                <div class="comparison-header">AI Suggestion</div>
+                <div id="comparison-updated" class="comparison-content"></div>
+            </div>
+        </div>
+
+        <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px;">
+            <button class="btn btn-secondary" onclick="closeComparisonModal()">Cancel</button>
+            <button class="btn btn-outline-danger" onclick="discardCurrentJob()">Discard</button>
+            <button id="applyChangeBtn" class="btn btn-success" onclick="applyAiChange()">Apply Changes Permanently</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let activeJobId = null;
+    let comparisonData = { original: '', updated: '', originalHtml: '', updatedHtml: '' };
+    let syncScroll = true;
+
+    // Auto-refresh logic
+    {% if jobs %}
+        const hasActiveJobs = {{ 'true' if jobs|map(attribute='data')|selectattr("status", "in", ["pending", "running", "processing"])|list|length > 0 else 'false' }};
+        if (hasActiveJobs) {
+            setTimeout(() => {
+                if (!activeJobId) location.reload();
+            }, 5000);
+        }
+    {% endif %}
+
+    async function discardJob(jobId) {
+        if (!confirm('Discard this AI request?')) return;
+        try {
+            const res = await fetch(`/api/ai/discard/${jobId}`, { method: 'POST' });
+            if (res.ok) location.reload();
+        } catch (e) { console.error(e); }
+    }
+
+    async function openComparison(jobId) {
+        activeJobId = jobId;
+        const originalDiv = document.getElementById('comparison-original');
+        const updatedDiv = document.getElementById('comparison-updated');
+        originalDiv.innerHTML = 'Loading...';
+        updatedDiv.innerHTML = 'Loading...';
+        document.getElementById('comparisonModal').style.display = 'flex';
+
+        try {
+            const res = await fetch(`/api/ai/job/${jobId}`);
+            const data = await res.json();
+
+            comparisonData.original = data.original_content;
+            comparisonData.updated = data.result;
+
+            const [origRender, updRender] = await Promise.all([
+                fetch('/api/render-markdown', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ content: data.original_content }) }),
+                fetch('/api/render-markdown', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ content: data.result }) })
+            ]);
+
+            comparisonData.originalHtml = (await origRender.json()).html;
+            comparisonData.updatedHtml = (await updRender.json()).html;
+
+            setComparisonMode('markdown');
+        } catch (e) {
+            console.error(e);
+            alert('Failed to load comparison.');
+        }
+    }
+
+    function setComparisonMode(mode) {
+        const origDiv = document.getElementById('comparison-original');
+        const updDiv = document.getElementById('comparison-updated');
+        const mdBtn = document.getElementById('toggle-md-btn');
+        const renderBtn = document.getElementById('toggle-rendered-btn');
+
+        if (mode === 'markdown') {
+            renderDiff(comparisonData.original, comparisonData.updated);
+            origDiv.classList.remove('rendered');
+            updDiv.classList.remove('rendered');
+            mdBtn.classList.add('active');
+            renderBtn.classList.remove('active');
+        } else {
+            origDiv.innerHTML = comparisonData.originalHtml;
+            updDiv.innerHTML = comparisonData.updatedHtml;
+            origDiv.classList.add('rendered');
+            updDiv.classList.add('rendered');
+            mdBtn.classList.remove('active');
+            renderBtn.classList.add('active');
+        }
+    }
+
+    function renderDiff(oldText, newText) {
+        const origDiv = document.getElementById('comparison-original');
+        const updDiv = document.getElementById('comparison-updated');
+
+        const oldLines = oldText.split('\n');
+        const newLines = newText.split('\n');
+
+        // Simple line-based diff highlighting
+        origDiv.innerHTML = oldLines.map(line => {
+            const isMissing = !newLines.includes(line);
+            return `<div class="${isMissing ? 'diff-removed' : ''}">${escapeHtml(line) || '&nbsp;'}</div>`;
+        }).join('');
+
+        updDiv.innerHTML = newLines.map(line => {
+            const isNew = !oldLines.includes(line);
+            return `<div class="${isNew ? 'diff-added' : ''}">${escapeHtml(line) || '&nbsp;'}</div>`;
+        }).join('');
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function closeComparisonModal() {
+        document.getElementById('comparisonModal').style.display = 'none';
+        activeJobId = null;
+    }
+
+    async function applyAiChange() {
+        if (!confirm('Permanently overwrite recipe file?')) return;
+        const btn = document.getElementById('applyChangeBtn');
+        btn.disabled = true;
+        btn.innerText = 'Applying...';
+        try {
+            const res = await fetch(`/api/ai/apply/${activeJobId}`, { method: 'POST' });
+            if (res.ok) location.reload();
+        } catch (e) { alert(e); btn.disabled = false; }
+    }
+
+    async function discardCurrentJob() {
+        await discardJob(activeJobId);
+        closeComparisonModal();
+    }
+
+    // Synchronized scrolling
+    const origPane = document.getElementById('comparison-original');
+    const updPane = document.getElementById('comparison-updated');
+
+    origPane.addEventListener('scroll', () => {
+        if (syncScroll) updPane.scrollTop = origPane.scrollTop;
+    });
+    updPane.addEventListener('scroll', () => {
+        if (syncScroll) origPane.scrollTop = updPane.scrollTop;
+    });
+
+    document.getElementById('syncScrollToggle').addEventListener('change', (e) => {
+        syncScroll = e.target.checked;
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" id="theme-color-meta" content="#fdfcff">
+    <script>
+        (function() {
+            var theme = localStorage.getItem('theme');
+            if (theme === 'dark') {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                var meta = document.getElementById('theme-color-meta');
+                if (meta) meta.setAttribute('content', '#1a1b20');
+            }
+        })();
+    </script>
+    <title>{% block title %}Weekly Meal Plan{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ static_version }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <style>
+        .nav-dropdown {
+            position: relative;
+            display: inline-block;
+            height: 100%;
+        }
+
+        .nav-dropdown-trigger {
+            cursor: pointer;
+        }
+
+        /* Ensure the trigger looks exactly like other nav links */
+        .nav-links .nav-dropdown-trigger {
+            display: inline-block;
+            text-decoration: none;
+            color: var(--body-text);
+            padding: 22px 10px;
+            font-weight: 500;
+            border-bottom: 3px solid transparent;
+            transition: border-color 0.2s, color 0.2s;
+        }
+
+        .nav-links .nav-dropdown-trigger:hover {
+            color: var(--primary-color);
+            border-bottom-color: var(--primary-color);
+        }
+
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            background-color: var(--card-background);
+            min-width: 250px;
+            box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+            border-radius: 8px;
+            overflow: hidden;
+            right: 0;
+            top: 100%;
+            border: 1px solid var(--border-color);
+        }
+
+        .dropdown-content.show {
+            display: block;
+        }
+
+        .dropdown-content a,
+        .dropdown-content .dropdown-label {
+            color: var(--dark-text);
+            padding: 12px 16px;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid var(--border-color);
+            transition: background-color 0.2s;
+            cursor: pointer;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 0.95em;
+        }
+
+        .dropdown-content a:last-child,
+        .dropdown-content form:last-child .dropdown-label {
+            border-bottom: none;
+        }
+
+        .dropdown-content a:hover,
+        .dropdown-content .dropdown-label:hover {
+            background-color: var(--background-color);
+        }
+
+        .dropdown-empty {
+            padding: 20px;
+            text-align: center;
+            color: var(--light-text);
+            font-size: 0.9em;
+        }
+
+        .recent-thumb {
+            width: 32px;
+            height: 32px;
+            border-radius: 4px;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+
+        .recent-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 180px;
+            font-size: 0.95em;
+        }
+
+        .mobile-recent-section {
+            padding: 15px;
+            border-top: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .mobile-recent-header {
+            font-weight: bold;
+            font-size: 0.8em;
+            color: var(--light-text);
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .mobile-recent-header i {
+            transition: transform 0.3s ease;
+        }
+
+        .mobile-recent-section.expanded .mobile-recent-header i {
+            transform: rotate(180deg);
+        }
+
+        .mobile-recent-list {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .mobile-recent-section.expanded .mobile-recent-list {
+            display: flex;
+        }
+
+        .mobile-nav a,
+        .mobile-nav-btn,
+        .mobile-nav label {
+            display: flex !important;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .mobile-recent-list .recent-item {
+            text-decoration: none;
+            color: var(--dark-text);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            justify-content: flex-start;
+            /* Keep recent items left-aligned for better readability */
+            padding-left: 10px;
+        }
+
+        /* Feedback System Styles */
+
+        .feedback-modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .feedback-modal.show {
+            display: flex;
+        }
+
+        .feedback-modal-content {
+            background-color: var(--card-background);
+            padding: 25px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        .feedback-modal-header {
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .feedback-modal-header h3 {
+            margin: 0;
+            color: var(--primary-color);
+        }
+
+        .feedback-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--light-text);
+        }
+
+        .feedback-form-group {
+            margin-bottom: 15px;
+        }
+
+        .feedback-form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+        }
+
+        .feedback-type-options {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .feedback-type-option {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+        }
+
+        .feedback-textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            min-height: 120px;
+            font-family: inherit;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+
+        .feedback-submit-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            width: 100%;
+            transition: background-color 0.2s;
+        }
+
+        .feedback-submit-btn:hover {
+            opacity: 0.9;
+        }
+
+        .feedback-submit-btn:disabled {
+            background-color: var(--light-text);
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 768px) {
+            .feedback-fab {
+                bottom: 80px; /* Elevated to avoid overlap with bottom nav if present, or just to be safe */
+                right: 20px;
+                width: 50px;
+                height: 50px;
+            }
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+
+</head>
+
+<body>
+<div id="globalSnackbar" class="snackbar"></div>
+
+    <!-- More Sheet -->
+    <div id="moreSheetOverlay" class="sheet-overlay" onclick="closeSheet('moreSheet')"></div>
+    <div id="moreSheet" class="sheet">
+        <div class="sheet-header">
+            <h3 class="md-title">More</h3>
+            <button type="button" class="sheet-close-btn" onclick="closeSheet('moreSheet')" aria-label="Close menu">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; overflow-y:auto;">
+            <a href="{{ url_for('ingredients') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-carrot" style="margin-right:16px; width:24px; text-align:center;"></i> Ingredients</a>
+            <a href="{{ url_for('view_snacks') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-apple-alt" style="margin-right:16px; width:24px; text-align:center;"></i> Snacks</a>
+            <a href="{{ url_for('create_recipe') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-plus" style="margin-right:16px; width:24px; text-align:center;"></i> Add Recipe</a>
+            <a href="{{ url_for('plan_history', year=current_year, week=current_week, category='dinner') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-history" style="margin-right:16px; width:24px; text-align:center;"></i> History</a>
+            <a href="{{ url_for('ai_jobs') }}" class="list-item" style="text-decoration:none; color:inherit;">
+                <i class="fas fa-robot" style="margin-right:16px; width:24px; text-align:center;"></i> AI Jobs
+                <span id="mobile-ai-job-count" class="badge" style="background-color:var(--md-error); color:var(--md-on-error); border-radius:12px; padding:2px 8px; font-size:12px; margin-left:auto; display:none;">0</span>
+            </a>
+            <a href="{{ url_for('mcp_tools') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-tools" style="margin-right:16px; width:24px; text-align:center;"></i> MCP Tools</a>
+            <a href="{{ url_for('settings') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-cog" style="margin-right:16px; width:24px; text-align:center;"></i> Settings</a>
+            <a href="#" onclick="closeSheet('moreSheet'); openFeedback(); return false;" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-comment-dots" style="margin-right:16px; width:24px; text-align:center;"></i> Feedback</a>
+            <a href="{{ url_for('view_fridge_tv') }}" target="_blank" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-tv" style="margin-right:16px; width:24px; text-align:center;"></i> Fridge TV</a>
+            <a href="{{ url_for('export_data') }}" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-file-export" style="margin-right:16px; width:24px; text-align:center;"></i> Export</a>
+            <a href="#" onclick="document.getElementById('import-file').click(); return false;" class="list-item" style="text-decoration:none; color:inherit;"><i class="fas fa-file-import" style="margin-right:16px; width:24px; text-align:center;"></i> Import</a>
+        </div>
+    </div>
+
+    
+    <nav class="main-nav">
+        <div class="nav-logo">
+            <a href="{{ url_for('index') }}">MealPlanner</a>
+            <span class="version-tag">{{ app_version }}</span>
+        </div>
+        
+        <!-- Desktop Top Nav -->
+        <div class="nav-links nav-links-desktop" id="desktop-nav-links">
+            <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' or request.endpoint == 'index' }}">🏠 Dashboard</a>
+            <a href="{{ url_for('display_plan', year=current_year, week=current_week, category='dinner') }}" class="{{ 'active' if request.endpoint == 'display_plan' }}">📅 Plan</a>
+            <a href="{{ url_for('browse') }}" class="{{ 'active' if request.endpoint == 'browse' }}">🍳 Browse</a>
+            <a href="{{ url_for('ingredients') }}" class="{{ 'active' if request.endpoint == 'ingredients' }}">🥕 Ingredients</a>
+            <div class="nav-dropdown recent-recipes-dropdown">
+                <a href="#" class="nav-dropdown-trigger" id="recent-recipes-trigger">🕒 Recent</a>
+                <div class="dropdown-content" id="recent-recipes-list">
+                    <div class="dropdown-empty">No recently viewed recipes</div>
+                </div>
+            </div>
+            <a href="{{ url_for('view_fridge') }}" class="{{ 'active' if request.endpoint in ['view_fridge', 'view_freezer'] }}">🧊 Fridge & Freezer</a>
+            
+            <div class="nav-dropdown" style="display:inline-block; position:relative;">
+                <a class="nav-dropdown-trigger" onclick="toggleDesktopDropdown(event)">More <i class="fas fa-caret-down"></i></a>
+                <div id="desktopMoreDropdown" class="dropdown-content" style="display:none; position:absolute; right:0; background:var(--card-background); border:1px solid var(--border-color); z-index:1000; min-width:200px; border-radius:8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                    <a href="{{ url_for('view_snacks') }}" style="display:block; padding:10px;"><i class="fas fa-apple-alt"></i> Snacks</a>
+                    <a href="{{ url_for('create_recipe') }}" style="display:block; padding:10px;"><i class="fas fa-plus"></i> Add Recipe</a>
+                    <a href="{{ url_for('plan_history', year=current_year, week=current_week, category='dinner') }}" style="display:block; padding:10px;"><i class="fas fa-history"></i> History</a>
+                    <a href="{{ url_for('ai_jobs') }}" style="display:block; padding:10px;"><i class="fas fa-robot"></i> AI Jobs</a>
+                    <a href="{{ url_for('mcp_tools') }}" style="display:block; padding:10px;" class="{{ 'active' if request.endpoint == 'mcp_tools' }}"><i class="fas fa-tools"></i> MCP Tools</a>
+                    <a href="{{ url_for('settings') }}" style="display:block; padding:10px;"><i class="fas fa-cog"></i> Settings</a>
+                    <a href="#" onclick="openFeedback(); return false;" style="display:block; padding:10px;"><i class="fas fa-comment-dots"></i> Feedback</a>
+                    <a href="{{ url_for('view_fridge_tv') }}" target="_blank" style="display:block; padding:10px;"><i class="fas fa-tv"></i> Fridge TV</a>
+                    <hr style="margin:0; border-color:var(--border-color)">
+                    <a href="{{ url_for('export_data') }}" style="display:block; padding:10px;"><i class="fas fa-file-export"></i> Export Data</a>
+                    <a href="#" onclick="document.getElementById('import-file').click(); return false;" style="display:block; padding:10px;"><i class="fas fa-file-import"></i> Import Data</a>
+                </div>
+            </div>
+            <form id="import-form" action="{{ url_for('import_data') }}" method="POST" enctype="multipart/form-data" style="display: none;">
+                <input type="file" id="import-file" name="file" accept=".zip" onchange="document.getElementById('import-form').submit();">
+            </form>
+        </div>
+
+        <button id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme">
+            <i id="theme-toggle-icon" class="fas fa-moon"></i>
+        </button>
+    </nav>
+
+    <!-- M3 Bottom Navigation for Mobile -->
+    <nav class="bottom-nav">
+        <a href="{{ url_for('dashboard') }}" class="bottom-nav-item {% if request.endpoint == 'dashboard' or request.endpoint == 'index' %}active{% endif %}">
+            <i class="fas fa-home"></i>
+            <span>Home</span>
+        </a>
+        <a href="{{ url_for('display_plan', year=current_year, week=current_week, category='dinner') }}" class="bottom-nav-item {% if request.endpoint == 'display_plan' %}active{% endif %}">
+            <i class="fas fa-calendar-alt"></i>
+            <span>Plan</span>
+        </a>
+        <a href="{{ url_for('browse') }}" class="bottom-nav-item {% if request.endpoint == 'browse' %}active{% endif %}">
+            <i class="fas fa-search"></i>
+            <span>Browse</span>
+        </a>
+        <a href="{{ url_for('view_fridge') }}" class="bottom-nav-item {% if request.endpoint in ['view_fridge', 'view_freezer'] %}active{% endif %}">
+            <i class="fas fa-snowflake"></i>
+            <span>Fridge</span>
+        </a>
+        <a href="#" onclick="openSheet('moreSheet'); return false;" class="bottom-nav-item">
+            <i class="fas fa-bars"></i>
+            <span>More</span>
+        </a>
+    </nav>
+
+
+    <div class="mobile-nav" id="mobile-menu">
+        <a href="{{ url_for('dashboard') }}">🏠 Dashboard</a>
+        <a href="{{ url_for('display_plan', year=current_year, week=current_week, category='dinner') }}">📅 Plan</a>
+        <a href="{{ url_for('browse') }}">🍳 Browse Recipes</a>
+        <a href="{{ url_for('ingredients') }}">🥕 Ingredients</a>
+        <div class="mobile-recent-section" id="mobile-recent-section">
+            <div class="mobile-recent-header" id="mobile-recent-trigger">
+                <span>🕒 Recently Viewed</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div id="mobile-recent-list" class="mobile-recent-list">
+                <!-- Injected via JS -->
+            </div>
+        </div>
+        <a href="{{ url_for('view_fridge') }}">🧊 Fridge</a>
+        <a href="{{ url_for('view_snacks') }}">🍿 Snacks</a>
+        <a href="{{ url_for('create_recipe') }}">➕ Add Recipe</a>
+        <a href="{{ url_for('ai_jobs') }}">🤖 AI Jobs
+            {% if completed_ai_jobs_count > 0 %}
+            <span style="background: var(--md-error); color: var(--md-on-error); padding: 2px 6px; border-radius: 10px; font-size: 0.7em; margin-left: 5px; vertical-align: middle;">{{ completed_ai_jobs_count }}</span>
+            {% endif %}
+        </a>
+        <a href="{{ url_for('mcp_tools') }}">🛠️ MCP Tools</a>
+        <a href="{{ url_for('settings') }}">⚙️ Settings</a>
+        <a href="#" id="feedback-mobile-trigger">💬 Feedback</a>
+        <hr>
+        <a href="{{ url_for('view_fridge_tv') }}">📺 Fridge TV Mode</a>
+        <a href="{{ url_for('export_data') }}">📤 Export Data</a>
+        <form action="{{ url_for('import_data') }}" method="post" enctype="multipart/form-data" id="mobile-import-db-form"
+            style="width: 100%;">
+            <label for="mobile-db-file-upload" class="mobile-nav-btn">📥 Import Data</label>
+            <input type="file" name="zip_file" id="mobile-db-file-upload" accept=".zip" style="display: none;">
+        </form>
+    </div>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages">
+            {% for category, message in messages %}
+            <div class="flash-message flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+        // --- Bottom Sheet + Snackbar Helpers ---
+        window.openSheet = function (id) {
+            const sheet = document.getElementById(id);
+            if (!sheet) return;
+            const overlay = document.getElementById(id + 'Overlay');
+            if (overlay) overlay.classList.add('active');
+            sheet.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        };
+
+        window.closeSheet = function (id) {
+            const sheet = document.getElementById(id);
+            if (!sheet) return;
+            const overlay = document.getElementById(id + 'Overlay');
+            if (overlay) overlay.classList.remove('active');
+            sheet.classList.remove('active');
+            if (!document.querySelector('.sheet.active')) document.body.style.overflow = '';
+        };
+
+        window.showSnackbar = function (message, type) {
+            const sb = document.getElementById('globalSnackbar');
+            if (!sb) { alert(message); return; }
+            sb.textContent = message;
+            sb.classList.remove('show');
+            void sb.offsetWidth; // restart animation
+            sb.classList.add('show');
+            if (type === 'error') sb.style.backgroundColor = 'var(--md-error, #b3261e)';
+            else if (type === 'success') sb.style.backgroundColor = 'var(--md-success, #146c2e)';
+            else sb.style.backgroundColor = '';
+            clearTimeout(sb._timer);
+            sb._timer = setTimeout(() => sb.classList.remove('show'), 3000);
+        };
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                document.querySelectorAll('.sheet.active').forEach(s => window.closeSheet(s.id));
+            }
+        });
+
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) window.location.reload();
+        });
+
+        // Desktop More Dropdown
+        window.toggleDesktopDropdown = function (event) {
+            if (event) event.stopPropagation();
+            const dropdown = document.getElementById('desktopMoreDropdown');
+            if (dropdown) {
+                dropdown.style.display = dropdown.style.display === 'block' ? 'none' : 'block';
+            }
+        };
+
+        // Mobile Recent Toggle
+        const mobileRecentTrigger = document.getElementById('mobile-recent-trigger');
+        const mobileRecentSection = document.getElementById('mobile-recent-section');
+        if (mobileRecentTrigger) {
+            mobileRecentTrigger.addEventListener('click', (e) => {
+                e.preventDefault();
+                mobileRecentSection.classList.toggle('expanded');
+            });
+        }
+
+        // --- Settings Dropdown ---
+        const settingsBtn = document.getElementById('settings-btn');
+        const settingsDropdown = document.getElementById('settings-dropdown');
+        if (settingsBtn) {
+            settingsBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                if (settingsDropdown) settingsDropdown.classList.toggle('show');
+            });
+        }
+        window.addEventListener('click', (event) => {
+            if (settingsDropdown && settingsDropdown.classList.contains('show') && settingsBtn && !settingsBtn.contains(event.target)) {
+                settingsDropdown.classList.remove('show');
+            }
+            const desktopDropdown = document.getElementById('desktopMoreDropdown');
+            if (desktopDropdown && desktopDropdown.style.display === 'block') {
+                const trigger = event.target.closest('.nav-dropdown-trigger');
+                if (!trigger) {
+                    desktopDropdown.style.display = 'none';
+                }
+            }
+            const recentList = document.getElementById('recent-recipes-list');
+            const recentTrigger = document.getElementById('recent-recipes-trigger');
+            if (recentList && recentList.classList.contains('show') && recentTrigger && !recentTrigger.contains(event.target)) {
+                recentList.classList.remove('show');
+            }
+        });
+
+        // --- Import DB Handlers (for both desktop and mobile) ---
+        function setupImportForm(formId, inputId) {
+            const importForm = document.getElementById(formId);
+            const fileUploadInput = document.getElementById(inputId);
+            if (!importForm || !fileUploadInput) return;
+
+            importForm.querySelector('label').addEventListener('click', (e) => {
+                e.preventDefault();
+                fileUploadInput.click();
+            });
+            fileUploadInput.addEventListener('change', () => {
+                if (fileUploadInput.files.length > 0) {
+                    importForm.submit();
+                }
+            });
+        }
+        setupImportForm('import-db-form', 'db-file-upload');
+        setupImportForm('mobile-import-db-form', 'mobile-db-file-upload');
+
+        // --- Recently Viewed Recipes Logic ---
+        const MAX_RECENT = 10;
+        const RECENT_KEY = 'meal_planner_recent_recipes';
+        const SEARCH_HISTORY_KEY = 'meal_planner_search_history';
+
+        function getRecentRecipes() {
+            try {
+                return JSON.parse(localStorage.getItem(RECENT_KEY)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        async function syncHistoryWithServer() {
+            try {
+                // Fetch from server
+                const [recentResponse, searchResponse] = await Promise.all([
+                    fetch('/api/history/recent_recipes'),
+                    fetch('/api/history/search_history')
+                ]);
+
+                const serverRecent = await recentResponse.json();
+                const serverSearch = await searchResponse.json();
+
+                // Simple merge: if server has data, use it as the base
+                if (serverRecent && serverRecent.length > 0) {
+                    localStorage.setItem(RECENT_KEY, JSON.stringify(serverRecent));
+                }
+                if (serverSearch && serverSearch.length > 0) {
+                    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(serverSearch));
+                }
+
+                updateRecentUI();
+                window.dispatchEvent(new CustomEvent('historySynced'));
+            } catch (e) {
+                console.error('Failed to sync history with server:', e);
+            }
+        }
+
+        async function saveHistoryToServer(type, data) {
+            try {
+                await fetch(`/api/history/${type}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+            } catch (e) {
+                console.error(`Failed to save ${type} to server:`, e);
+            }
+        }
+
+        function addRecentRecipe(title, filename, imageUrl) {
+            let recent = getRecentRecipes();
+            recent = recent.filter(r => r.filename !== filename);
+            recent.unshift({ title, filename, imageUrl, timestamp: Date.now() });
+            recent = recent.slice(0, MAX_RECENT);
+            localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+            updateRecentUI();
+            saveHistoryToServer('recent_recipes', recent);
+        }
+
+        function updateRecentUI() {
+            const recent = getRecentRecipes();
+            const desktopList = document.getElementById('recent-recipes-list');
+            const mobileList = document.getElementById('mobile-recent-list');
+
+            if (!recent || recent.length === 0) {
+                const emptyHtml = '<div class="dropdown-empty">No recently viewed recipes</div>';
+                if (desktopList) desktopList.innerHTML = emptyHtml;
+                if (mobileList) mobileList.innerHTML = emptyHtml;
+                return;
+            }
+
+            const html = recent.map(r => `
+                <a href="/recipe/${r.filename}" class="recent-item">
+                    <img src="${r.imageUrl || 'data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2230%22%20height%3D%2230%22%20viewBox%3D%220%200%2030%2030%22%3E%3Crect%20width%3D%2230%22%20height%3D%2230%22%20fill%3D%22%23f0f0f0%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20font-size%3D%2215%22%3E🍳%3C%2Ftext%3E%3C%2Fsvg%3E'}" onerror="this.src='data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2230%22%20height%3D%2230%22%20viewBox%3D%220%200%2030%2030%22%3E%3Crect%20width%3D%2230%22%20height%3D%2230%22%20fill%3D%22%23f0f0f0%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20font-size%3D%2215%22%3E🍳%3C%2Ftext%3E%3C%2Fsvg%3E'" class="recent-thumb">
+                    <span class="recent-title">${r.title}</span>
+                </a>
+            `).join('');
+
+            if (desktopList) desktopList.innerHTML = html;
+            if (mobileList) mobileList.innerHTML = html;
+        }
+
+        // Dropdown toggle for Recent
+        const recentTrigger = document.getElementById('recent-recipes-trigger');
+        const recentList = document.getElementById('recent-recipes-list');
+        if (recentTrigger) {
+            recentTrigger.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                recentList.classList.toggle('show');
+            });
+        }
+
+        // Initial Sync
+        syncHistoryWithServer();
+
+        // Listen for changes from other tabs
+        window.addEventListener('storage', (e) => {
+            if (e.key === RECENT_KEY) {
+                updateRecentUI();
+            }
+        });
+
+        // --- Search History Helpers ---
+        function getSearchHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(SEARCH_HISTORY_KEY)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function addSearchQuery(query) {
+            if (!query || query.trim().length === 0) return;
+            let history = getSearchHistory();
+            history = history.filter(q => q.toLowerCase() !== query.toLowerCase());
+            history.unshift(query);
+            history = history.slice(0, 5);
+            localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history));
+            saveHistoryToServer('search_history', history);
+        }
+
+        // --- Global Import Status Logic ---
+        function pollImportStatus() {
+            const container = document.getElementById('global-import-status');
+            if (!container) return;
+
+            fetch('/api/import-status')
+                .then(res => res.json())
+                .then(data => {
+                    const bar = document.getElementById('global-import-progress-bar');
+                    const text = document.getElementById('global-import-progress-text');
+                    const current = document.getElementById('global-import-current-file');
+                    const statusText = document.getElementById('global-import-status-text');
+                    const dismissBtn = document.getElementById('global-import-dismiss');
+
+                    if (data.status === 'idle') {
+                        container.style.display = 'none';
+                        return;
+                    }
+
+                    container.style.display = 'block';
+
+                    if (data.total > 0) {
+                        const percent = (data.count / data.total) * 100;
+                        bar.style.width = percent + '%';
+                        text.innerText = `${data.count} / ${data.total}`;
+                    }
+
+                    current.innerText = data.current_file;
+
+                    if (data.status === 'running') {
+                        statusText.innerText = 'Importing Recipes...';
+                        dismissBtn.style.display = 'none';
+                        // Continue polling
+                        setTimeout(pollImportStatus, 2000);
+                    } else if (data.status === 'completed') {
+                        statusText.innerText = 'Import Completed!';
+                        bar.style.backgroundColor = '#28a745';
+                        dismissBtn.style.display = 'block';
+                    } else if (data.status === 'error') {
+                        statusText.innerText = 'Import Failed';
+                        bar.style.backgroundColor = '#dc3545';
+                        dismissBtn.style.display = 'block';
+                    }
+                })
+                .catch(err => {
+                    console.error('Failed to poll import status:', err);
+                });
+        }
+
+        window.dismissImportStatus = function () {
+            fetch('/api/import-dismiss', { method: 'POST' })
+                .then(() => {
+                    document.getElementById('global-import-status').style.display = 'none';
+                });
+        };
+
+        window.startImportPolling = function () {
+            document.getElementById('global-import-status').style.display = 'block';
+            pollImportStatus();
+        };
+
+        // Check status on load
+        document.addEventListener('DOMContentLoaded', pollImportStatus);
+    </script>
+
+    <!-- Global Import Status Notification -->
+    <div id="global-import-status"
+        style="display: none; position: fixed; bottom: 20px; right: 20px; width: 320px; background: var(--card-background); color: var(--body-text); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); border: 1px solid var(--border-color); z-index: 9999; padding: 16px; font-family: var(--body-font);">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+            <h4 id="global-import-status-text"
+                style="margin: 0; font-size: 1em; font-weight: 600; color: var(--dark-text);">Importing...</h4>
+            <button id="global-import-dismiss" onclick="dismissImportStatus()"
+                style="display: none; background: none; border: none; font-size: 1.2em; cursor: pointer; color: #999; padding: 0; line-height: 1;">&times;</button>
+        </div>
+        <div
+            style="background: var(--background-color); height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: 8px;">
+            <div id="global-import-progress-bar"
+                style="background: var(--primary-color); width: 0%; height: 100%; transition: width 0.4s ease;"></div>
+        </div>
+        <div
+            style="display: flex; justify-content: space-between; font-size: 0.75em; color: var(--light-text); margin-bottom: 8px;">
+            <span id="global-import-current-file"
+                style="max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Starting...</span>
+            <span id="global-import-progress-text">0 / 0</span>
+        </div>
+    </div>
+
+
+    <!-- Feedback Modal -->
+    <div class="feedback-modal" id="feedback-modal">
+        <div class="feedback-modal-content">
+            <div class="feedback-modal-header">
+                <h3>Submit Feedback</h3>
+                <button class="feedback-close" id="feedback-modal-close">&times;</button>
+            </div>
+            <div class="feedback-form-group">
+                <label>Feedback Type</label>
+                <div class="feedback-type-options">
+                    <label class="feedback-type-option">
+                        <input type="radio" name="feedback_type" value="FEEDBACK" checked> Feedback
+                    </label>
+                    <label class="feedback-type-option">
+                        <input type="radio" name="feedback_type" value="BUG REPORT"> Bug Report
+                    </label>
+                    <label class="feedback-type-option">
+                        <input type="radio" name="feedback_type" value="FEATURE REQUEST"> Feature Request
+                    </label>
+                </div>
+            </div>
+            <div class="feedback-form-group">
+                <label for="feedback-desc">Description</label>
+                <textarea id="feedback-desc" class="feedback-textarea" placeholder="Tell us what's on your mind..."></textarea>
+            </div>
+            <button id="feedback-submit-btn" class="feedback-submit-btn">Send Feedback</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Feedback System JS ---
+        const feedbackNavTrigger = document.getElementById('feedback-nav-trigger');
+        const feedbackMobileTrigger = document.getElementById('feedback-mobile-trigger');
+        const feedbackModal = document.getElementById('feedback-modal');
+        const feedbackClose = document.getElementById('feedback-modal-close');
+        const feedbackForm = document.getElementById('feedback-submit-btn');
+        const feedbackDesc = document.getElementById('feedback-desc');
+        const FEEDBACK_DRAF_KEY = 'meal_planner_feedback_draft';
+
+        // Load draft
+        function loadFeedbackDraft() {
+            const draft = JSON.parse(localStorage.getItem(FEEDBACK_DRAF_KEY));
+            if (draft) {
+                feedbackDesc.value = draft.description || '';
+                const radio = document.querySelector(`input[name="feedback_type"][value="${draft.type}"]`);
+                if (radio) radio.checked = true;
+            }
+        }
+
+        // Save draft
+        function saveFeedbackDraft() {
+            const data = {
+                type: document.querySelector('input[name="feedback_type"]:checked').value,
+                description: feedbackDesc.value
+            };
+            localStorage.setItem(FEEDBACK_DRAF_KEY, JSON.stringify(data));
+        }
+
+        const openFeedback = (e) => {
+            if (e) e.preventDefault();
+            feedbackModal.classList.add('show');
+            loadFeedbackDraft();
+        };
+
+        if (feedbackNavTrigger) feedbackNavTrigger.addEventListener('click', openFeedback);
+        if (feedbackMobileTrigger) feedbackMobileTrigger.addEventListener('click', openFeedback);
+
+        feedbackClose.addEventListener('click', () => {
+            feedbackModal.classList.remove('show');
+        });
+
+        window.addEventListener('click', (e) => {
+            if (e.target === feedbackModal) {
+                feedbackModal.classList.remove('show');
+            }
+        });
+
+        feedbackDesc.addEventListener('input', saveFeedbackDraft);
+        document.querySelectorAll('input[name="feedback_type"]').forEach(input => {
+            input.addEventListener('change', saveFeedbackDraft);
+        });
+
+        feedbackForm.addEventListener('click', async () => {
+            const type = document.querySelector('input[name="feedback_type"]:checked').value;
+            const description = feedbackDesc.value.trim();
+
+            if (!description) {
+                showSnackbar('Please enter a description', 'error');
+                return;
+            }
+
+            feedbackForm.disabled = true;
+            feedbackForm.innerText = 'Sending...';
+
+            try {
+                const response = await fetch('/api/proxy/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type, description })
+                });
+
+                if (response.ok) {
+                    showSnackbar('Feedback sent successfully! Thank you.', 'success');
+                    localStorage.removeItem(FEEDBACK_DRAF_KEY);
+                    feedbackDesc.value = '';
+                    feedbackModal.classList.remove('show');
+                } else {
+                    const errData = await response.json();
+                    showSnackbar('Error: ' + (errData.error || 'Failed to send feedback'), 'error');
+                }
+            } catch (err) {
+                showSnackbar('Connection error. Please try again later.', 'error');
+            } finally {
+                feedbackForm.disabled = false;
+                feedbackForm.innerText = 'Send Feedback';
+            }
+        });
+    </script>
+    <script>
+        function updateThemeUI(theme) {
+            const isDark = theme === 'dark';
+            if (isDark) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+            }
+            const icon = document.getElementById('theme-toggle-icon');
+            if (icon) {
+                icon.className = isDark ? 'fas fa-sun' : 'fas fa-moon';
+            }
+            const meta = document.getElementById('theme-color-meta');
+            if (meta) {
+                meta.setAttribute('content', isDark ? '#1a1b20' : '#fdfcff');
+            }
+        }
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+            updateThemeUI(newTheme);
+            localStorage.setItem('theme', newTheme);
+
+            fetch('/api/theme', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ theme: newTheme })
+            }).catch(err => console.error('Failed to sync theme with server:', err));
+        }
+
+        (function() {
+            const localTheme = localStorage.getItem('theme');
+            if (localTheme === 'dark' || localTheme === 'light') {
+                updateThemeUI(localTheme);
+            } else {
+                fetch('/api/theme')
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data && (data.theme === 'dark' || data.theme === 'light')) {
+                            updateThemeUI(data.theme);
+                            localStorage.setItem('theme', data.theme);
+                        } else {
+                            updateThemeUI('light');
+                        }
+                    })
+                    .catch(() => updateThemeUI('light'));
+            }
+        })();
+    </script>
+</body>
+
+
+</html>

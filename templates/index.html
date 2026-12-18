@@ -1,0 +1,1408 @@
+{% extends "base.html" %}
+
+{% block title %}Weekly Meal Plan - {{ active_category.title() }}{% endblock %}
+
+{% block content %}
+<style>
+    :root {
+        --slide-dur: 340ms;
+        --slide-ease: cubic-bezier(0.2, 0, 0, 1);
+    }
+    #plan-content-wrapper { touch-action: pan-y; }
+    .week-viewport {
+        position: relative;
+        overflow: hidden;
+        transition: height var(--slide-dur) var(--slide-ease);
+    }
+    .week-panel {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+    }
+    .week-panel.week-slide {
+        transition: transform var(--slide-dur) var(--slide-ease);
+        will-change: transform;
+    }
+    #plan-content-wrapper.week-follow {
+        transition: none;
+    }
+    #plan-content-wrapper.week-spring {
+        transition: transform 260ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .sub-navbar, .category-navbar {
+        transition: opacity 180ms ease;
+    }
+    .nav-x-fade {
+        opacity: 0;
+    }
+</style>
+<div id="page-loading-bar" class="page-loading-bar" aria-hidden="true"></div>
+
+<nav class="sub-navbar">
+    <a href="{{ url_for('display_plan', year=week_details.prev_week.year, week=week_details.prev_week.week, category=active_category) }}"
+        class="btn btn-tonal">&larr; Previous</a>
+
+    <div style="display: flex; flex-direction: column; align-items: center; padding: 0 15px;">
+        <span style="font-size: 1.2em; font-weight: 500; text-align: center; color: var(--dark-text);">
+            {{ week_details.display_str }}
+        </span>
+        {% if not week_details.is_current %}
+        <a href="{{ url_for('display_plan', year=current_year, week=current_week, category=active_category) }}"
+            class="btn btn-text btn-sm" style="margin-top: 2px;">Go to Current Week</a>
+        {% endif %}
+    </div>
+
+    <a href="{{ url_for('display_plan', year=week_details.next_week.year, week=week_details.next_week.week, category=active_category) }}"
+        class="btn btn-tonal">Next &rarr;</a>
+</nav>
+
+<nav class="category-navbar">
+    {% for c in all_categories %}
+    <a href="{{ url_for('display_plan', year=year, week=week, category=c.slug) }}"
+        class="{{ 'active' if c.name == active_category else '' }}">
+        {{ c.name }}
+    </a>
+    {% endfor %}
+</nav>
+
+<div id="plan-content-wrapper">
+    <div class="header">
+        <h1>🍽️ {{ active_category | title }} Plan</h1>
+        <div class="actions-dropdown" id="actions-dropdown-container">
+            <button id="actions-btn" class="btn-icon-round" aria-label="Actions">
+                <i class="fas fa-ellipsis-v"></i>
+            </button>
+            <div id="actions-dropdown-content" class="dropdown-content">
+                <form action="{{ url_for('generate_plan', year=year, week=week, category=active_category) }}"
+                    method="post" class="ajax-form">
+                    <button type="submit"><i class="fas fa-magic"></i> Generate New Plan</button>
+                </form>
+                <form action="{{ url_for('publish_plan', year=year, week=week, category=active_category) }}"
+                    method="post">
+                    <button type="submit" class="dropdown-item-publish"><i class="fas fa-rocket"></i> Publish
+                        Plan</button>
+                </form>
+
+                <div class="dropdown-divider"></div>
+
+                {% if all_locked %}
+                <form action="{{ url_for('unlock_all', year=year, week=week, category=active_category) }}" method="post"
+                    class="ajax-form">
+                    <button type="submit"><i class="fas fa-unlock"></i> Unlock All</button>
+                </form>
+                {% else %}
+                <form action="{{ url_for('lock_all', year=year, week=week, category=active_category) }}" method="post"
+                    class="ajax-form">
+                    <button type="submit"><i class="fas fa-lock"></i> Lock All</button>
+                </form>
+                {% endif %}
+
+                <a href="{{ url_for('plan_history', year=year, week=week, category=active_category) }}">
+                    <i class="fas fa-history"></i> View History
+                </a>
+
+                {% if active_category == 'dinner' %}
+                <form action="{{ url_for('restore_defaults', year=year, week=week, category='dinner') }}" method="post"
+                    class="ajax-form">
+                    <button type="submit"><i class="fas fa-undo-alt"></i> Restore Defaults</button>
+                </form>
+                {% endif %}
+
+                <div class="dropdown-divider"></div>
+
+                <a href="{{ url_for('export_week_plan', year=year, week=week) }}" id="export-json-link">
+                    <i class="fas fa-file-export"></i> Export Week JSON
+                </a>
+                <a href="#" onclick="document.getElementById('week_plan_file').click(); return false;">
+                    <i class="fas fa-file-import"></i> Import Week JSON
+                </a>
+                <form id="import-week-form" action="{{ url_for('import_week_plan', year=year, week=week) }}"
+                    method="post" enctype="multipart/form-data" style="display: none;">
+                    <input type="file" name="plan_file" id="week_plan_file" accept=".json"
+                        onchange="document.getElementById('import-week-form').submit();">
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-messages" style="max-width: 800px; margin: 15px auto;">
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% if restriction_warnings %}
+    <div class="restriction-warnings" style="max-width: 800px; margin: 15px auto;">
+        {% for warning in restriction_warnings %}
+        <div class="alert alert-warning"
+            style="background-color: #fff3cd; border-color: #ffeeba; color: #856404; padding: 12px 15px; border-radius: 8px; margin-bottom: 10px; border: 1px solid;">
+            <i class="fas fa-exclamation-triangle"></i> {{ warning }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="tabs-container">
+        <div class="tabs-header">
+            <button class="tab-btn active" data-tab="plan">
+                <i class="fas fa-calendar-alt"></i> {{ active_category | title }} Plan
+            </button>
+            <button class="tab-btn" data-tab="shopping-list" id="shopping-list-tab-btn">
+                <i class="fas fa-shopping-basket"></i> Shopping List
+            </button>
+        </div>
+
+        <div class="tab-content active" id="tab-plan">
+            {% if plan %}
+            {% set move_day_names = plan | map(attribute='day_name') | list %}
+            <div class="plan-grid">
+                {% for day in plan %}
+                {% set violation = namespace(value=False) %}
+                {% if day.recipe and day.recipe.labels %}
+                {% for label in day.recipe.labels %}
+                {% if label in exceeded_labels %}
+                {% set violation.value = True %}
+                {% endif %}
+                {% endfor %}
+                {% endif %}
+                <div class="day-card {% if week_details.is_current and day.full_date < today_iso %}past-day{% endif %} {% if day.recipe %}draggable{% endif %} {% if violation.value %}restriction-violation{% endif %}"
+                    data-day-index="{{ loop.index0 }}" {% if day.recipe %}draggable="true" {% endif %}>
+                    <div class="day-header">
+                        <div class="day-header-title">
+                            <h2>{{ day.day_name }}</h2>
+                            <p>
+                                {{ day.date }}
+                                {% if day.locked %}<span class="day-badge" title="Locked"><i class="fas fa-lock"></i></span>{% endif %}
+                                {% if day.has_leftover %}<span class="day-badge" title="Has leftovers"><i class="fas fa-utensils"></i></span>{% endif %}
+                            </p>
+                        </div>
+                        {% if day.recipe and day.recipe.filename != 'none' %}
+                        <div class="day-kebab action-menu">
+                            <button type="button" class="menu-trigger" aria-label="Actions">
+                                <i class="fas fa-ellipsis-v"></i>
+                            </button>
+                            <div class="action-menu-content">
+                                <form action="{{ url_for('refresh_day', year=year, week=week, category=active_category, day_index=loop.index0) }}"
+                                    method="post" class="ajax-form">
+                                    <button type="submit" class="btn" {% if day.locked %}disabled{% endif %}><i class="fas fa-sync-alt"></i> New Recipe</button>
+                                </form>
+                                {% if day.undo_available %}
+                                <form action="{{ url_for('undo_refresh', year=year, week=week, category=active_category, day_index=loop.index0) }}"
+                                    method="post" class="ajax-form">
+                                    <button type="submit" class="btn" {% if day.locked %}disabled{% endif %}><i class="fas fa-undo"></i> Undo</button>
+                                </form>
+                                {% endif %}
+                                <form action="{{ url_for('reset_day', year=year, week=week, category=active_category, day_index=loop.index0) }}"
+                                    method="post" class="ajax-form">
+                                    <button type="submit" class="btn danger" {% if day.locked %}disabled{% endif %}><i class="fas fa-times"></i> Clear Meal</button>
+                                </form>
+                                <button type="button" class="btn" data-day-names="{{ move_day_names | tojson | forceescape }}" onclick="openMoveSheet({{ loop.index0 }}, this.dataset.dayNames)">
+                                    <i class="fas fa-exchange-alt"></i> Move To...
+                                </button>
+                                <div class="action-menu-divider"></div>
+                                {% if not 'leftover-' in day.recipe.filename %}
+                                <button type="button" class="btn"
+                                    onclick="toggleLeftoverFromMenu({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }})">
+                                    <i class="fas fa-utensils"></i> {{ 'Unmark Leftover' if day.has_leftover else 'Mark Leftover' }}
+                                </button>
+                                {% endif %}
+                                <button type="button" class="btn"
+                                    onclick="openSideDishModal({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }})" {% if day.locked %}disabled{% endif %}>
+                                    <i class="fas fa-plus"></i> Add Side Dish
+                                </button>
+                                <button type="button" class="btn"
+                                    onclick="toggleLockFromMenu({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }})">
+                                    <i class="fas fa-{{ 'unlock' if day.locked else 'lock' }}"></i>
+                                    {{ 'Unlock Day' if day.locked else 'Lock Day' }}
+                                </button>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if day.recipe and day.recipe.filename != 'none' %}
+                    <div class="recipe-info">
+                        {% if 'leftover-' in day.recipe.filename %}
+                        <h3 style="color: #e67e22;"><i class="fas fa-box-open"></i> {{ day.recipe.title }}</h3>
+                        {% else %}
+                        <a
+                            href="{{ url_for('recipe_detail', filename=day.recipe.filename, year=year, week=week, category=active_category) }}">
+                            {% if day.recipe.image_url %}
+                            <img src="{{ day.recipe.image_url }}" alt="{{ day.recipe.title }}" class="recipe-image" loading="lazy" decoding="async">
+                            {% endif %}
+                            <h3>{{ day.recipe.title }}</h3>
+                        </a>
+                        {% endif %}
+                    </div>
+
+                    <!-- Side Dishes Section -->
+                    {% if day.side_dishes and day.side_dishes|length > 0 %}
+                    <div class="side-dishes-section">
+                        {% for sd in day.side_dishes %}
+                        <div class="side-dish-card">
+                            <a href="{{ url_for('recipe_detail', filename=sd.filename, year=year, week=week, category=active_category) }}"
+                               class="side-dish-link">
+                                {% if sd.image_url %}
+                                <img src="{{ sd.image_url }}" alt="{{ sd.title }}" class="side-dish-image" loading="lazy" decoding="async">
+                                {% endif %}
+                                <span class="side-dish-title">{{ sd.title }}</span>
+                            </a>
+                            {% if not day.locked %}
+                            <button class="btn-remove-side-dish" onclick="removeSideDish({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }}, '{{ sd.filename | replace("'", "\\'") }}', this)" title="Remove side dish">
+                                <i class="fas fa-minus-circle"></i>
+                            </button>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    {% else %}
+                    <div class="recipe-info">
+                        <button type="button" class="btn btn-primary"
+                            onclick="openManualRecipeModal({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }})"
+                            style="width: 100%; margin-bottom: 5px;">
+                            <i class="fas fa-search"></i> Select Recipe
+                        </button>
+
+                        <button type="button" class="btn btn-tonal"
+                            onclick="openLeftoverModal({{ year }}, {{ week }}, '{{ active_category }}', {{ loop.index0 }})"
+                            style="width: 100%; margin-bottom: 10px;">
+                            <i class="fas fa-box-open"></i> Assign Leftover
+                        </button>
+                        <p>No Meal Assigned</p>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="no-plan">
+                <h2>No {{ active_category }} plan has been generated for this week.</h2>
+                <p>Click the "Actions" button to create one!</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="tab-content" id="tab-shopping-list">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="show-checked-items-toggle">
+                    <label class="form-check-label" for="show-checked-items-toggle">Show checked items</label>
+                </div>
+                <button id="reset-shopping-list-btn" class="btn btn-outline-danger btn-sm">
+                    <i class="fas fa-undo"></i> Reset
+                </button>
+            </div>
+            <div id="shopping-list-loader" style="text-align: center; padding: 40px;">
+                <i class="fas fa-spinner fa-spin fa-2x"></i>
+                <p>Generating shopping list...</p>
+            </div>
+            <div id="shopping-list-results" style="display: none;">
+                <!-- Filled via JS -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Move Day Sheet -->
+<div id="moveSheetOverlay" class="sheet-overlay" onclick="closeSheet('moveSheet')"></div>
+<div id="moveSheet" class="sheet sheet--bottom">
+    <h3 class="md-title" style="margin-top:0;">Move Day</h3>
+    <p style="color:var(--md-on-surface-variant); margin-top:0;">Select the day to swap with:</p>
+    <div id="moveSheetDays" style="display:flex; flex-direction:column; gap:8px;"></div>
+</div>
+
+<div id="leftoverModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeLeftoverModal()">&times;</span>
+        <h2>Assign Leftover Meal</h2>
+        <p>Only recipes containing "Dinner" are shown.</p>
+
+        <div class="search-container">
+            <input type="text" id="recipeSearch" class="search-input" placeholder="Search recipes..."
+                onkeyup="filterRecipes()">
+        </div>
+
+        <div id="recipeList" class="recipe-list-container">
+            <div style="padding: 15px; color: #888;">Loading recipes...</div>
+        </div>
+
+        <input type="hidden" id="selected_recipe_filename">
+
+        <div class="form-group" style="margin-bottom: 25px;">
+            <label for="leftover_date_cooked" style="font-weight: 600; display: block; margin-bottom: 5px;">Cooked On
+                Date</label>
+            <input type="date" id="leftover_date_cooked"
+                style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;">
+        </div>
+
+        <button type="button" id="assign-leftover-btn" class="btn btn-primary" style="width: 100%;" disabled>
+            Assign Meal to Day
+        </button>
+        <p id="leftover-error-msg" style="color: #e74c3c; text-align: center; margin-top: 10px; display: none;"></p>
+    </div>
+</div>
+
+<div id="manualRecipeModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeManualRecipeModal()">&times;</span>
+        <h2>Select a Recipe</h2>
+
+        <div class="search-container">
+            <input type="text" id="manualRecipeSearch" class="search-input" placeholder="Search all recipes..."
+                onkeyup="filterManualRecipes()">
+        </div>
+
+        <div id="manualRecipeList" class="recipe-list-container">
+            <div style="padding: 15px; color: #888;">Loading recipes...</div>
+        </div>
+
+        <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+            <i class="fas fa-info-circle"></i> Selecting a recipe will automatically lock this day.
+        </p>
+    </div>
+</div>
+
+<div id="sideDishModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeSideDishModal()">&times;</span>
+        <h2>Add Side Dish</h2>
+        <p>Choose a side dish to add to this day's meal.</p>
+
+        <div class="search-container">
+            <input type="text" id="sideDishSearch" class="search-input"
+                   placeholder="Search recipes..." onkeyup="filterSideDishes()">
+        </div>
+
+        <div id="sideDishList" class="recipe-list-container">
+            <div style="padding: 15px; color: #888;">Loading recipes...</div>
+        </div>
+
+        <p style="font-size: 0.9em; color: #666; margin-top: 10px;">
+            <i class="fas fa-info-circle"></i> Side dishes are shown on the meal plan for easy reference.
+        </p>
+    </div>
+</div>
+
+<script>
+    let currentYear, currentWeek, currentCategory, currentDayIndex;
+    let allFetchedRecipes = [];
+
+// --- Page loading indicator (non-blocking) ---
+function showPageLoading(on) {
+    const bar = document.getElementById('page-loading-bar');
+    const wrapper = document.getElementById('plan-content-wrapper');
+    if (bar) bar.classList.toggle('active', !!on);
+    if (wrapper) wrapper.classList.toggle('is-loading', !!on);
+}
+
+// Staggered reveal of day cards after a content swap
+function markContentFresh() {
+    const grid = document.querySelector('#plan-content-wrapper .plan-grid');
+    if (!grid) return;
+    grid.classList.remove('animating');
+    void grid.offsetWidth; // restart animation
+    grid.classList.add('animating');
+    setTimeout(() => grid.classList.remove('animating'), 1500);
+}
+
+function replaceContent(html) {
+    const parser = new DOMParser();
+    const newDoc = parser.parseFromString(html, 'text/html');
+    const newWrapper = newDoc.getElementById('plan-content-wrapper');
+    const wrapper = document.getElementById('plan-content-wrapper');
+    if (!newWrapper || !wrapper) { window.location.reload(); return; }
+    wrapper.innerHTML = newWrapper.innerHTML;
+    // Keep the base.html flash block in sync (single source of truth)
+    const baseFlash = document.querySelector('main > .flash-messages');
+    const newFlash = newDoc.querySelector('main > .flash-messages');
+    if (baseFlash) baseFlash.innerHTML = newFlash ? newFlash.innerHTML : '';
+    markContentFresh();
+    initializePlanPage();
+}
+
+function getPlanWeekKey(urlStr) {
+    if (!urlStr) return null;
+    try {
+        const u = new URL(urlStr, window.location.origin);
+        const m = u.pathname.match(/\/plan\/(\d+)\/(\d+)/);
+        if (m) {
+            return parseInt(m[1], 10) * 100 + parseInt(m[2], 10);
+        }
+    } catch (e) {}
+    return null;
+}
+
+function crossfadeNavbars(newDoc) {
+    const swapNode = (sel, newEl) => {
+        const oldEl = document.querySelector(sel);
+        if (oldEl && newEl) oldEl.replaceWith(document.importNode(newEl, true));
+    };
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+        swapNode('.sub-navbar', newDoc.querySelector('.sub-navbar'));
+        swapNode('.category-navbar', newDoc.querySelector('.category-navbar'));
+        return Promise.resolve();
+    }
+    return new Promise(resolve => {
+        const oldSub = document.querySelector('.sub-navbar');
+        const oldCat = document.querySelector('.category-navbar');
+        if (oldSub) oldSub.classList.add('nav-x-fade');
+        if (oldCat) oldCat.classList.add('nav-x-fade');
+
+        setTimeout(() => {
+            const newSub = newDoc.querySelector('.sub-navbar');
+            const newCat = newDoc.querySelector('.category-navbar');
+            let importedSub = null;
+            let importedCat = null;
+            if (oldSub && newSub) {
+                importedSub = document.importNode(newSub, true);
+                importedSub.classList.add('nav-x-fade');
+                oldSub.replaceWith(importedSub);
+            }
+            if (oldCat && newCat) {
+                importedCat = document.importNode(newCat, true);
+                importedCat.classList.add('nav-x-fade');
+                oldCat.replaceWith(importedCat);
+            }
+            if (importedSub) void importedSub.offsetWidth;
+            if (importedCat) void importedCat.offsetWidth;
+            requestAnimationFrame(() => {
+                if (importedSub) importedSub.classList.remove('nav-x-fade');
+                if (importedCat) importedCat.classList.remove('nav-x-fade');
+                setTimeout(resolve, 180);
+            });
+        }, 180);
+    });
+}
+
+function applyWeekSlide(newWrapperInner, direction, startOffsetPx = 0) {
+    const wrapper = document.getElementById('plan-content-wrapper');
+    if (!wrapper) return Promise.resolve();
+
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const W = wrapper.clientWidth;
+
+    if (prefersReducedMotion || W === 0) {
+        wrapper.innerHTML = newWrapperInner;
+        wrapper.classList.remove('week-viewport', 'week-follow', 'week-spring');
+        wrapper.style.height = '';
+        wrapper.style.transform = '';
+        return Promise.resolve();
+    }
+
+    const oldHtml = wrapper.innerHTML;
+    const oldH = wrapper.scrollHeight;
+
+    wrapper.classList.remove('week-follow', 'week-spring');
+    wrapper.classList.add('week-viewport');
+    wrapper.style.height = oldH + 'px';
+    wrapper.style.transform = '';
+
+    const oldPanel = document.createElement('div');
+    oldPanel.className = 'week-panel';
+    oldPanel.innerHTML = oldHtml;
+
+    const newPanel = document.createElement('div');
+    newPanel.className = 'week-panel';
+    newPanel.innerHTML = newWrapperInner;
+
+    wrapper.innerHTML = '';
+    wrapper.appendChild(oldPanel);
+    wrapper.appendChild(newPanel);
+
+    const startOld = startOffsetPx || 0;
+    const startNew = direction === 'next' ? W : -W;
+    oldPanel.style.transform = `translateX(${startOld}px)`;
+    newPanel.style.transform = `translateX(${startNew}px)`;
+
+    const newH = newPanel.scrollHeight;
+
+    // Force reflow so initial transforms apply before transition starts
+    void wrapper.offsetWidth;
+
+    oldPanel.classList.add('week-slide');
+    newPanel.classList.add('week-slide');
+
+    const endOld = direction === 'next' ? -W : W;
+    oldPanel.style.transform = `translateX(${endOld}px)`;
+    newPanel.style.transform = 'translateX(0px)';
+    wrapper.style.height = newH + 'px';
+
+    return new Promise(resolve => {
+        let settled = false;
+        let timer = null;
+
+        const finalize = () => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            newPanel.removeEventListener('transitionend', onTransitionEnd);
+            wrapper.innerHTML = newWrapperInner;
+            wrapper.classList.remove('week-viewport', 'week-follow', 'week-spring');
+            wrapper.style.height = '';
+            wrapper.style.transform = '';
+            resolve();
+        };
+
+        const onTransitionEnd = (e) => {
+            if (e.target === newPanel && e.propertyName === 'transform') {
+                finalize();
+            }
+        };
+
+        newPanel.addEventListener('transitionend', onTransitionEnd);
+        timer = setTimeout(finalize, 340 + 150); // SLIDE_MS + 150 = 490ms fallback
+    });
+}
+
+// Soft (lazy) navigation: fetch the next plan page and swap it in without a
+// full reload, so the current view stays visible while the new one loads.
+let softNavBusy = false;
+async function softNavigate(url, direction, startOffsetPx = 0) {
+    if (softNavBusy) return;
+    softNavBusy = true;
+    showPageLoading(true);
+
+    try {
+        const res = await fetch(url, { headers: { 'X-Requested-With': 'fetch' } });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const html = await res.text();
+        const newDoc = new DOMParser().parseFromString(html, 'text/html');
+        const newWrapper = newDoc.getElementById('plan-content-wrapper');
+        const wrapper = document.getElementById('plan-content-wrapper');
+        if (!newWrapper || !wrapper) throw new Error('Missing plan content');
+
+        showPageLoading(false); // Hide loading bar when slide/fade begins
+
+        if (!direction) {
+            const curKey = getPlanWeekKey(window.location.pathname);
+            const targetKey = getPlanWeekKey(url);
+            if (curKey !== null && targetKey !== null) {
+                if (targetKey > curKey) direction = 'next';
+                else if (targetKey < curKey) direction = 'prev';
+                else direction = 'fade';
+            } else {
+                direction = 'fade';
+            }
+        }
+
+        if (direction === 'next' || direction === 'prev') {
+            const navPromise = crossfadeNavbars(newDoc);
+            await applyWeekSlide(newWrapper.innerHTML, direction, startOffsetPx);
+            await navPromise;
+
+            const baseFlash = document.querySelector('main > .flash-messages');
+            const newFlash = newDoc.querySelector('main > .flash-messages');
+            if (baseFlash) baseFlash.innerHTML = newFlash ? newFlash.innerHTML : '';
+            document.title = newDoc.title || document.title;
+            window.scrollTo(0, 0);
+            initializePlanPage();
+            history.pushState({ planUrl: url }, '', url);
+        } else {
+            // 'fade' path (category switch or same-week)
+            const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (prefersReducedMotion) {
+                const swapNode = (sel, newEl) => {
+                    const oldEl = document.querySelector(sel);
+                    if (oldEl && newEl) oldEl.replaceWith(document.importNode(newEl, true));
+                };
+                swapNode('.sub-navbar', newDoc.querySelector('.sub-navbar'));
+                swapNode('.category-navbar', newDoc.querySelector('.category-navbar'));
+                wrapper.innerHTML = newWrapper.innerHTML;
+            } else {
+                const navPromise = crossfadeNavbars(newDoc);
+                await new Promise(resolve => {
+                    wrapper.style.transition = 'opacity 180ms ease';
+                    wrapper.style.opacity = '0';
+                    setTimeout(() => {
+                        wrapper.innerHTML = newWrapper.innerHTML;
+                        void wrapper.offsetWidth;
+                        wrapper.style.opacity = '1';
+                        setTimeout(() => {
+                            wrapper.style.transition = '';
+                            wrapper.style.opacity = '';
+                            resolve();
+                        }, 180);
+                    }, 180);
+                });
+                await navPromise;
+            }
+
+            const baseFlash = document.querySelector('main > .flash-messages');
+            const newFlash = newDoc.querySelector('main > .flash-messages');
+            if (baseFlash) baseFlash.innerHTML = newFlash ? newFlash.innerHTML : '';
+            document.title = newDoc.title || document.title;
+            window.scrollTo(0, 0);
+            markContentFresh();
+            initializePlanPage();
+            history.pushState({ planUrl: url }, '', url);
+        }
+    } catch (err) {
+        showSnackbar('Navigation failed — reloading page.', 'error');
+        window.location.href = url;
+    } finally {
+        showPageLoading(false);
+        softNavBusy = false;
+        const wrapper = document.getElementById('plan-content-wrapper');
+        if (wrapper) {
+            wrapper.classList.remove('week-viewport', 'week-follow', 'week-spring');
+            wrapper.style.height = '';
+            wrapper.style.transform = '';
+        }
+    }
+}
+
+// Refresh the current plan content in place (after mutations)
+function refreshPlanContent() {
+    showPageLoading(true);
+    fetch(window.location.href, { headers: { 'X-Requested-With': 'fetch' } })
+        .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+        .then(replaceContent)
+        .catch(err => {
+            showSnackbar('Refresh failed: ' + err.message, 'error');
+            window.location.reload();
+        })
+        .finally(() => showPageLoading(false));
+}
+
+    // 1. Kebab menu actions (Leftover & Lock)
+    function toggleLeftoverFromMenu(year, week, category, dayIndex) {
+        showPageLoading(true);
+        fetch(`/toggle-leftover/${year}/${week}/${category}/${dayIndex}`, { method: 'POST' })
+            .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); })
+            .then(() => refreshPlanContent())
+            .catch(err => showSnackbar('Failed: ' + err.message, 'error'))
+            .finally(() => showPageLoading(false));
+    }
+    function toggleLockFromMenu(year, week, category, dayIndex) {
+        showPageLoading(true);
+        fetch(`/toggle-lock/${year}/${week}/${category}/${dayIndex}`, { method: 'POST' })
+            .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); })
+            .then(() => refreshPlanContent())
+            .catch(err => showSnackbar('Failed: ' + err.message, 'error'))
+            .finally(() => showPageLoading(false));
+    }
+
+    // 2. Leftover Modal Logic
+    function openLeftoverModal(year, week, category, dayIndex) {
+        currentYear = year;
+        currentWeek = week;
+        currentCategory = category;
+        currentDayIndex = dayIndex;
+
+        document.getElementById('leftoverModal').style.display = 'block';
+        document.getElementById('recipeSearch').value = '';
+        document.getElementById('selected_recipe_filename').value = '';
+
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('leftover_date_cooked').value = today;
+        document.getElementById('assign-leftover-btn').disabled = true;
+
+        loadAllRecipesForSelection();
+    }
+
+    function closeLeftoverModal() {
+        document.getElementById('leftoverModal').style.display = 'none';
+    }
+
+    function loadAllRecipesForSelection() {
+        fetch('/api/all-recipes-for-leftovers')
+            .then(response => response.json())
+            .then(items => {
+                allFetchedRecipes = items.filter(r =>
+                    r.filename.toLowerCase().includes('dinner') ||
+                    r.title.toLowerCase().includes('dinner')
+                );
+                renderRecipeList(allFetchedRecipes);
+            });
+    }
+
+    function renderRecipeList(recipes) {
+        const list = document.getElementById('recipeList');
+        list.innerHTML = '';
+
+        if (recipes.length === 0) {
+            list.innerHTML = '<div style="padding: 15px; color: #888;">No dinner recipes found.</div>';
+            return;
+        }
+
+        recipes.forEach(recipe => {
+            const div = document.createElement('div');
+            div.className = 'recipe-option';
+            const imgHtml = recipe.image_url ?
+                `<img src="${recipe.image_url}" alt="" loading="lazy" decoding="async">` :
+                `<div style="width:45px; height:45px; background:var(--md-surface-variant); border-radius:6px; display:flex; align-items:center; justify-content:center; color:#999; flex-shrink:0;"><i class="fas fa-image"></i></div>`;
+            div.innerHTML = `${imgHtml} <span style="font-weight: 500;">${recipe.title}</span>`;
+            div.onclick = () => selectRecipe(recipe.filename, div);
+            list.appendChild(div);
+        });
+    }
+
+    function filterRecipes() {
+        const query = document.getElementById('recipeSearch').value.toLowerCase();
+        const filtered = allFetchedRecipes.filter(r => r.title.toLowerCase().includes(query));
+        renderRecipeList(filtered);
+    }
+
+    function selectRecipe(filename, element) {
+        document.querySelectorAll('.recipe-option').forEach(el => el.classList.remove('selected'));
+        element.classList.add('selected');
+        document.getElementById('selected_recipe_filename').value = filename;
+        document.getElementById('assign-leftover-btn').disabled = false;
+    }
+
+    // Leftover Submit Event
+    document.getElementById('assign-leftover-btn').addEventListener('click', (event) => {
+        const filename = document.getElementById('selected_recipe_filename').value;
+        const date = document.getElementById('leftover_date_cooked').value;
+        const btn = event.target;
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Assigning...';
+        showPageLoading(true);
+
+        fetch(`/assign-leftover/${currentYear}/${currentWeek}/${currentCategory}/${currentDayIndex}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ recipe_filename: filename, date_cooked: date })
+        })
+            .then(res => res.text())
+            .then(html => {
+                closeLeftoverModal();
+                const parser = new DOMParser();
+                const newDoc = parser.parseFromString(html, 'text/html');
+                document.getElementById('plan-content-wrapper').innerHTML = newDoc.getElementById('plan-content-wrapper').innerHTML;
+                markContentFresh();
+                initializePlanPage();
+            })
+            .catch(err => {
+                showSnackbar('Error: ' + err.message, 'error');
+                btn.disabled = false;
+                btn.innerHTML = 'Assign Meal to Day';
+            })
+            .finally(() => showPageLoading(false));
+    });
+
+    // 3. MANUAL RECIPE SELECTION LOGIC
+    let manualYear, manualWeek, manualCategory, manualDayIndex;
+    let manualAllRecipes = [];
+
+    function openManualRecipeModal(year, week, category, dayIndex) {
+        manualYear = year;
+        manualWeek = week;
+        manualCategory = category;
+        manualDayIndex = dayIndex;
+
+        document.getElementById('manualRecipeModal').style.display = 'block';
+        document.getElementById('manualRecipeSearch').value = '';
+
+        // Reuse the existing API endpoint
+        fetch('/api/all-recipes-for-leftovers')
+            .then(response => response.json())
+            .then(items => {
+                manualAllRecipes = items;
+                renderManualRecipeList(manualAllRecipes);
+            });
+    }
+
+    function closeManualRecipeModal() {
+        document.getElementById('manualRecipeModal').style.display = 'none';
+    }
+
+    function renderManualRecipeList(recipes) {
+        const list = document.getElementById('manualRecipeList');
+        list.innerHTML = '';
+
+        if (recipes.length === 0) {
+            list.innerHTML = '<div style="padding: 15px; color: #888;">No recipes found.</div>';
+            return;
+        }
+
+        // Sort alphabetically
+        recipes.sort((a, b) => a.title.localeCompare(b.title));
+
+        recipes.forEach(recipe => {
+            const div = document.createElement('div');
+            div.className = 'recipe-option';
+            const imgHtml = recipe.image_url ?
+                `<img src="${recipe.image_url}" alt="" loading="lazy" decoding="async">` :
+                `<div style="width:45px; height:45px; background:var(--md-surface-variant); border-radius:6px; display:flex; align-items:center; justify-content:center; color:#999; flex-shrink:0;"><i class="fas fa-image"></i></div>`;
+            div.innerHTML = `${imgHtml} <span style="font-weight: 500;">${recipe.title}</span>`;
+            // On click, immediately assign
+            div.onclick = () => submitManualRecipe(recipe.filename, div);
+            list.appendChild(div);
+        });
+    }
+
+    function filterManualRecipes() {
+        const query = document.getElementById('manualRecipeSearch').value.toLowerCase();
+        const filtered = manualAllRecipes.filter(r => r.title.toLowerCase().includes(query));
+        renderManualRecipeList(filtered);
+    }
+
+    function submitManualRecipe(filename, element) {
+        // Visual feedback
+        element.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Assigning...';
+        element.style.pointerEvents = 'none';
+
+        fetch(`/assign-recipe/${manualYear}/${manualWeek}/${manualCategory}/${manualDayIndex}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: filename })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    closeManualRecipeModal();
+                    // Refresh the page content
+                    refreshPlanContent();
+                } else {
+                    showSnackbar('Error: ' + data.message, 'error');
+                    element.textContent = filename; // Reset text
+                }
+            })
+            .catch(err => {
+                showSnackbar('Error: ' + err.message, 'error');
+            });
+    }
+
+    // 5. SIDE DISH MODAL LOGIC
+    let sideDishYear, sideDishWeek, sideDishCategory, sideDishDayIndex;
+    let sideDishAllRecipes = [];
+
+    function openSideDishModal(year, week, category, dayIndex) {
+        sideDishYear = year;
+        sideDishWeek = week;
+        sideDishCategory = category;
+        sideDishDayIndex = dayIndex;
+
+        document.getElementById('sideDishModal').style.display = 'block';
+        document.getElementById('sideDishSearch').value = '';
+
+        fetch('/api/all-recipes-for-leftovers')
+            .then(res => res.json())
+            .then(items => {
+                sideDishAllRecipes = items;
+                renderSideDishList(sideDishAllRecipes);
+            });
+    }
+
+    function closeSideDishModal() {
+        document.getElementById('sideDishModal').style.display = 'none';
+    }
+
+    function renderSideDishList(recipes) {
+        const list = document.getElementById('sideDishList');
+        list.innerHTML = '';
+
+        if (recipes.length === 0) {
+            list.innerHTML = '<div style="padding: 15px; color: #888;">No recipes found.</div>';
+            return;
+        }
+
+        recipes.sort((a, b) => a.title.localeCompare(b.title));
+
+        recipes.forEach(recipe => {
+            const div = document.createElement('div');
+            div.className = 'recipe-option';
+            const imgHtml = recipe.image_url ?
+                `<img src="${recipe.image_url}" alt="" loading="lazy" decoding="async">` :
+                `<div style="width:45px; height:45px; background:var(--md-surface-variant); border-radius:6px; display:flex; align-items:center; justify-content:center; color:#999; flex-shrink:0;"><i class="fas fa-image"></i></div>`;
+            div.innerHTML = `${imgHtml} <span style="font-weight: 500;">${recipe.title}</span>`;
+            div.onclick = () => addSideDish(recipe.filename, div);
+            list.appendChild(div);
+        });
+    }
+
+    function filterSideDishes() {
+        const query = document.getElementById('sideDishSearch').value.toLowerCase();
+        const filtered = sideDishAllRecipes.filter(r => r.title.toLowerCase().includes(query));
+        renderSideDishList(filtered);
+    }
+
+    function addSideDish(filename, element) {
+        element.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+        element.style.pointerEvents = 'none';
+
+        fetch(`/api/plan/${sideDishYear}/${sideDishWeek}/${sideDishCategory}/${sideDishDayIndex}/side-dish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: filename })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                closeSideDishModal();
+                // Refresh the page to show new side dish cards
+                refreshPlanContent();
+            } else {
+                showSnackbar(data.message || 'Failed to add side dish', 'error');
+                element.innerHTML = filename;
+                element.style.pointerEvents = 'auto';
+            }
+        })
+        .catch(err => {
+            showSnackbar('Error: ' + err.message, 'error');
+            element.innerHTML = filename;
+            element.style.pointerEvents = 'auto';
+        });
+    }
+
+    function removeSideDish(year, week, category, dayIndex, sdFilename, btn) {
+        if (!confirm('Remove this side dish?')) return;
+
+        const card = btn.closest('.side-dish-card');
+        card.style.opacity = '0.5';
+        btn.disabled = true;
+
+        fetch(`/api/plan/${year}/${week}/${category}/${dayIndex}/side-dish/${encodeURIComponent(sdFilename)}`, {
+            method: 'DELETE'
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                card.remove();
+                // If no more side dishes, hide the section container
+                const section = btn.closest('.side-dishes-section');
+                if (section && section.querySelectorAll('.side-dish-card').length === 0) {
+                    section.remove();
+                }
+            } else {
+                showSnackbar(data.message || 'Failed to remove side dish', 'error');
+                card.style.opacity = '1';
+                btn.disabled = false;
+            }
+        })
+        .catch(err => {
+            showSnackbar('Error: ' + err.message, 'error');
+            card.style.opacity = '1';
+            btn.disabled = false;
+        });
+    }
+
+    // 4. Main Page Logic
+    
+    let moveSourceIndex = -1;
+    function openMoveSheet(sourceIndex, planDayNamesJson) {
+        moveSourceIndex = sourceIndex;
+        const planDayNames = JSON.parse(planDayNamesJson);
+        const container = document.getElementById('moveSheetDays');
+        container.innerHTML = '';
+        planDayNames.forEach((day, index) => {
+            if(index !== sourceIndex) {
+                const btn = document.createElement('button');
+                btn.className = 'btn btn-secondary';
+                btn.style.width = '100%';
+                btn.style.justifyContent = 'flex-start';
+                btn.innerText = day;
+                btn.onclick = () => performMove(index);
+                container.appendChild(btn);
+            }
+        });
+        openSheet('moveSheet');
+    }
+    
+    function performMove(targetIndex) {
+        if(moveSourceIndex === -1) return;
+        closeSheet('moveSheet');
+        
+        fetch(`{{ url_for('swap_days', year=year, week=week, category=active_category) }}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                source_index: moveSourceIndex,
+                dest_index: targetIndex
+            })
+        })
+        .then(response => {
+            if (response.ok) {
+                refreshPlanContent();
+            } else {
+                showSnackbar('Error moving day.', 'error');
+            }
+        });
+    }
+
+    // --- Week Swipe Navigation (touch / pen gestures) ---
+    function initWeekSwipeNavigation() {
+        if (window._weekSwipeBound) return;
+        const wrapper = document.getElementById('plan-content-wrapper');
+        if (!wrapper) return;
+        window._weekSwipeBound = true;
+
+        let startX = 0;
+        let startY = 0;
+        let startTime = 0;
+        let isHorizontal = false;
+        let activePointerId = null;
+        let lastSwipeNavAt = 0;
+        let followOffsetPx = 0;
+
+        function resetGesture() {
+            activePointerId = null;
+            isHorizontal = false;
+            followOffsetPx = 0;
+        }
+
+        function springBack() {
+            wrapper.classList.remove('week-follow');
+            if (wrapper.style.transform && wrapper.style.transform !== 'none') {
+                wrapper.classList.add('week-spring');
+                wrapper.style.transform = 'translateX(0px)';
+                setTimeout(() => {
+                    wrapper.classList.remove('week-spring');
+                    wrapper.style.transform = '';
+                }, 280);
+            } else {
+                wrapper.classList.remove('week-spring');
+                wrapper.style.transform = '';
+            }
+        }
+
+        wrapper.addEventListener('pointerdown', (e) => {
+            if (softNavBusy) return;
+            if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+
+            // Skip if gesture starts inside form controls or active overlays
+            if (e.target.closest('input, textarea, select')) return;
+
+            const modal = e.target.closest('.modal');
+            if (modal && (modal.style.display === 'block' || window.getComputedStyle(modal).display === 'block')) {
+                return;
+            }
+
+            if (e.target.closest('.sheet.active, .sheet-overlay, .dropdown-content.show, .action-menu-content.show')) {
+                return;
+            }
+
+            activePointerId = e.pointerId;
+            startX = e.clientX;
+            startY = e.clientY;
+            startTime = Date.now();
+            isHorizontal = false;
+            followOffsetPx = 0;
+        }, { passive: true });
+
+        wrapper.addEventListener('pointermove', (e) => {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+
+            if (!isHorizontal && Math.abs(dx) > 10 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+                isHorizontal = true;
+            }
+
+            if (isHorizontal) {
+                followOffsetPx = Math.max(-240, Math.min(240, dx));
+                wrapper.classList.remove('week-spring');
+                wrapper.classList.add('week-follow');
+                wrapper.style.transform = `translateX(${followOffsetPx}px)`;
+            }
+        }, { passive: true });
+
+        wrapper.addEventListener('pointerup', (e) => {
+            if (activePointerId === null || e.pointerId !== activePointerId) return;
+
+            const dx = e.clientX - startX;
+            const duration = Date.now() - startTime;
+            const now = Date.now();
+            let triggered = false;
+
+            if (isHorizontal && Math.abs(dx) >= 70 && duration <= 600 && (now - lastSwipeNavAt >= 400)) {
+                // Read live URLs from the sub-navbar (first = prev week, last = next week)
+                const links = document.querySelectorAll('.sub-navbar a[href]');
+                if (links.length > 0) {
+                    const prevUrl = links[0].getAttribute('href');
+                    const nextUrl = links[links.length - 1].getAttribute('href');
+                    const targetUrl = dx < 0 ? nextUrl : prevUrl;
+                    if (targetUrl) {
+                        triggered = true;
+                        lastSwipeNavAt = now;
+                        wrapper.classList.remove('week-follow');
+                        softNavigate(targetUrl, dx < 0 ? 'next' : 'prev', followOffsetPx);
+                    }
+                }
+            }
+
+            if (!triggered) {
+                springBack();
+            }
+
+            resetGesture();
+        }, { passive: true });
+
+        wrapper.addEventListener('pointercancel', () => {
+            springBack();
+            resetGesture();
+        }, { passive: true });
+    }
+
+    function initializePlanPage() {
+        const year = {{ year }};
+        const week = {{ week }};
+        const activeCategory = '{{ active_category }}';
+
+        if (!window._planPopstateBound) {
+            window.addEventListener('popstate', () => window.location.reload());
+            window._planPopstateBound = true;
+        }
+
+        initWeekSwipeNavigation();
+
+        // In-place navigation for plan page links (category tabs, prev/next week)
+        const subLinks = Array.from(document.querySelectorAll('.sub-navbar a'));
+        subLinks.forEach((a, idx) => {
+            a.addEventListener('click', (e) => {
+                const href = a.getAttribute('href');
+                if (!href || !href.startsWith('/plan/')) return; // let other links navigate normally
+                e.preventDefault();
+                let dir;
+                if (idx === 0) dir = 'prev';
+                else if (idx === subLinks.length - 1) dir = 'next';
+                softNavigate(href, dir);
+            });
+        });
+
+        document.querySelectorAll('.category-navbar a').forEach(a => {
+            a.addEventListener('click', (e) => {
+                const href = a.getAttribute('href');
+                if (!href || !href.startsWith('/plan/')) return;
+                e.preventDefault();
+                softNavigate(href, 'fade');
+            });
+        });
+
+        document.querySelectorAll('form.ajax-form, form.ajax-form-inline').forEach(form => {
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                showPageLoading(true);
+                form.querySelectorAll('button, input[type=submit]').forEach(b => b.disabled = true);
+                fetch(form.action, { method: 'POST' })
+                    .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+                    .then(replaceContent)
+                    .catch(err => {
+                        showSnackbar('Action failed: ' + err.message, 'error');
+                        form.querySelectorAll('button, input[type=submit]').forEach(b => b.disabled = false);
+                    })
+                    .finally(() => showPageLoading(false));
+            });
+        });
+
+    // --- Tab Switching Logic ---
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    tabButtons.forEach(btn => {
+        btn.onclick = () => {
+            const tabId = btn.dataset.tab;
+            tabButtons.forEach(b => b.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+
+            btn.classList.add('active');
+            document.getElementById('tab-' + tabId).classList.add('active');
+
+            if (tabId === 'shopping-list') {
+                loadShoppingList(year, week, activeCategory);
+            }
+        };
+    });
+
+    let showCheckedShoppingItems = false;
+
+    async function loadShoppingList(y, w, cat) {
+        const loader = document.getElementById('shopping-list-loader');
+        const results = document.getElementById('shopping-list-results');
+        const toggleBtn = document.getElementById('show-checked-items-toggle');
+        const resetBtn = document.getElementById('reset-shopping-list-btn');
+        
+        loader.style.display = 'block';
+        results.style.display = 'none';
+
+        try {
+            // Load user preference for showing checked items
+            const prefResponse = await fetch('/api/settings/show_checked_shopping_list');
+            const prefData = await prefResponse.json();
+            showCheckedShoppingItems = prefData.show;
+            toggleBtn.checked = showCheckedShoppingItems;
+
+            const response = await fetch(`/api/shopping_list/${y}/${w}/${cat}`);
+            const items = await response.json();
+
+            if (items.length === 0) {
+                results.innerHTML = '<div style="text-align: center; padding: 20px; color: #888;">No ingredients found in the planned recipes.</div>';
+            } else {
+                renderShoppingListItems(items, y, w, cat);
+            }
+
+            // Set up Reset button
+            resetBtn.onclick = async () => {
+                if (confirm('Are you sure you want to uncheck all items in this list?')) {
+                    await fetch(`/api/shopping_list/${y}/${w}/${cat}/reset`, { method: 'POST' });
+                    loadShoppingList(y, w, cat);
+                }
+            };
+
+            // Set up Toggle button
+            toggleBtn.onchange = async (e) => {
+                showCheckedShoppingItems = e.target.checked;
+                await fetch('/api/settings/show_checked_shopping_list', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ show: showCheckedShoppingItems })
+                });
+                renderShoppingListItems(items, y, w, cat);
+            };
+
+        } catch (e) {
+            results.innerHTML = '<div class="alert alert-danger">Failed to load shopping list.</div>';
+        } finally {
+            loader.style.display = 'none';
+            results.style.display = 'block';
+        }
+    }
+
+    function renderShoppingListItems(items, y, w, cat) {
+        const results = document.getElementById('shopping-list-results');
+
+        let html = '<div class="list-group">';
+        items.forEach(item => {
+            const isHidden = item.checked && !showCheckedShoppingItems;
+            const checkedClass = item.checked ? 'shopping-item-checked' : '';
+
+            html += `
+                <div class="shopping-list-item ${checkedClass}" style="display: ${isHidden ? 'none' : 'flex'}; align-items: center;">
+                    <input type="checkbox" class="form-check-input shopping-item-checkbox me-3" style="width: 1.5em; height: 1.5em; cursor: pointer;"
+                        data-name="${item.name.replace(/"/g, '&quot;')}" ${item.checked ? 'checked' : ''}>
+                    ${item.image_url ? `<img src="${item.image_url}" class="shopping-list-thumb" loading="lazy" decoding="async">` : `<div class="shopping-list-thumb d-flex align-items-center justify-content-center bg-light"><i class="fas fa-carrot text-muted"></i></div>`}
+                    <span style="font-size: 1.1em; font-weight: 500; ${item.checked ? 'text-decoration: line-through; color: #888;' : ''}">${item.name}</span>
+                </div>
+            `;
+        });
+        html += '</div>';
+
+        results.innerHTML = html;
+
+        // Add listeners to checkboxes
+        document.querySelectorAll('.shopping-item-checkbox').forEach(cb => {
+            cb.addEventListener('change', async (e) => {
+                const itemName = e.target.getAttribute('data-name');
+                const isChecked = e.target.checked;
+
+                // Update item state in data array
+                const item = items.find(i => i.name === itemName);
+                if (item) item.checked = isChecked;
+
+                // Call API
+                await fetch(`/api/shopping_list/${y}/${w}/${cat}/toggle`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: itemName })
+                });
+
+                // Re-render
+                renderShoppingListItems(items, y, w, cat);
+            });
+        });
+    }
+
+    const actionsBtn = document.getElementById('actions-btn');
+    const actionsContainer = document.getElementById('actions-dropdown-container');
+    const actionsDropdown = document.getElementById('actions-dropdown-content');
+
+    if (actionsBtn) {
+        actionsBtn.onclick = (e) => {
+            e.stopPropagation();
+            actionsDropdown.classList.toggle('show');
+            actionsContainer.classList.toggle('active');
+        };
+    }
+
+    // Global outside click listener for Actions dropdown and Day Card kebab menus
+    const handleOutsideClick = (e) => {
+        const trigger = e.target.closest('.menu-trigger');
+        if (trigger) {
+            e.stopPropagation();
+            const actionMenu = trigger.closest('.action-menu');
+            const menuContent = actionMenu ? actionMenu.querySelector('.action-menu-content') : null;
+
+            document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+                if (menu !== menuContent) {
+                    menu.classList.remove('show');
+                }
+            });
+
+            if (menuContent) {
+                menuContent.classList.toggle('show');
+            }
+            return;
+        }
+
+        const insideMenuContent = e.target.closest('.action-menu-content');
+        if (insideMenuContent) {
+            insideMenuContent.classList.remove('show');
+            return;
+        }
+
+        document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+            menu.classList.remove('show');
+        });
+
+        if (actionsContainer && !actionsContainer.contains(e.target)) {
+            actionsDropdown.classList.remove('show');
+            actionsContainer.classList.remove('active');
+        }
+
+        if (e.target == document.getElementById('leftoverModal')) closeLeftoverModal();
+        if (e.target == document.getElementById('manualRecipeModal')) closeManualRecipeModal();
+        if (e.target == document.getElementById('sideDishModal')) closeSideDishModal();
+    };
+
+    window.onclick = handleOutsideClick;
+
+    // Drag and Drop
+    document.querySelectorAll('.day-card.draggable').forEach(card => {
+        card.ondragstart = e => {
+            card.classList.add('dragging');
+            e.dataTransfer.setData('text/plain', card.dataset.dayIndex);
+        };
+        card.ondragend = () => card.classList.remove('dragging');
+    });
+
+    document.querySelectorAll('.day-card').forEach(card => {
+        card.ondragover = e => e.preventDefault();
+        card.ondrop = e => {
+            e.preventDefault();
+            const src = e.dataTransfer.getData('text/plain');
+            const dest = card.dataset.dayIndex;
+            if (src !== dest) {
+                fetch(`/swap-days/${year}/${week}/${activeCategory}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ source_index: src, dest_index: dest })
+                })
+                .then(res => {
+                    if (!res.ok) {
+                        return res.json()
+                            .then(err => showSnackbar(err.message || 'Move failed', 'error'))
+                            .catch(() => showSnackbar('Move failed (HTTP ' + res.status + ')', 'error'));
+                    }
+                    refreshPlanContent();
+                })
+                .catch(err => showSnackbar('Move failed: ' + err.message, 'error'));
+            }
+        };
+    });
+    }
+
+    document.addEventListener('DOMContentLoaded', initializePlanPage);
+</script>
+{% endblock %}

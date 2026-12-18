@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}Sync Status{% endblock %}
+
+{% block content %}
+
+
+<div class="status-container">
+    <div id="status-icon-container" class="status-icon">
+        <i class="fas fa-sync"></i>
+    </div>
+
+    <div id="status-badge" class="status-badge status-running">Initializing</div>
+
+    <h1 id="status-title">Syncing Data</h1>
+    <p id="status-msg" class="status-message">Please wait while we synchronize your data...</p>
+
+    <div class="progress-bar-container">
+        <div id="progress-bar" class="progress-bar" style="width: 10%;"></div>
+    </div>
+
+    <div class="btn-group">
+        <a href="{{ url_for('settings') }}" class="btn btn-secondary" id="back-btn">Go to Settings</a>
+    </div>
+</div>
+
+<script>
+    function updateStatus() {
+        fetch('{{ url_for("api_pull_status") }}')
+            .then(res => res.json())
+            .then(data => {
+                const msgEl = document.getElementById('status-msg');
+                const badgeEl = document.getElementById('status-badge');
+                const iconContainer = document.getElementById('status-icon-container');
+                const progressBar = document.getElementById('progress-bar');
+                const titleEl = document.getElementById('status-title');
+
+                msgEl.textContent = data.message;
+
+                if (data.status === 'running') {
+                    badgeEl.className = 'status-badge status-running';
+                    badgeEl.textContent = 'In Progress';
+                    iconContainer.classList.add('running');
+                    progressBar.style.width = '60%';
+                    setTimeout(updateStatus, 2000);
+                } else if (data.status === 'success') {
+                    badgeEl.className = 'status-badge status-success';
+                    badgeEl.textContent = 'Success';
+                    iconContainer.classList.remove('running');
+                    iconContainer.innerHTML = '<i class="fas fa-check-circle" style="color: #4caf50;"></i>';
+                    progressBar.style.width = '100%';
+                    titleEl.textContent = 'Sync Complete';
+                    msgEl.innerHTML = data.message + '<br><br><span style="font-size: 0.8em; color: #888;">Redirecting you back in a moment...</span>';
+
+                    // Wait 5 seconds then try to redirect to dashboard 
+                    // This gives enough time for the app to actually reboot
+                    setTimeout(() => {
+                        window.location.href = '{{ url_for("dashboard") }}';
+                    }, 6000);
+                } else if (data.status === 'error') {
+                    badgeEl.className = 'status-badge status-error';
+                    badgeEl.textContent = 'Error';
+                    iconContainer.classList.remove('running');
+                    iconContainer.innerHTML = '<i class="fas fa-exclamation-circle" style="color: #f44336;"></i>';
+                    progressBar.style.width = '100%';
+                    progressBar.style.background = '#f44336';
+                    titleEl.textContent = 'Sync Failed';
+                }
+            })
+            .catch(err => {
+                console.error("Polling error:", err);
+                setTimeout(updateStatus, 5000);
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', updateStatus);
+</script>
+{% endblock %}

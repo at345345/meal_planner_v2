@@ -1,0 +1,1 @@
+This application must follow the following database architecture. It needs to make sure every table is schema less which means every table has ID and data. Data here is Jason object so all the fields that a user might want relating to a particular table has to go into the data section.

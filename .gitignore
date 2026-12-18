@@ -1,0 +1,13 @@
+__pycache__/
+data/
+recipes
+rcat.txt
+
+# Sensitive config (SMTP creds, tokens)
+config.json
+.gitea/.scripts/.keys/
+# Node
+node_modules/
+# Local UI audit screenshots/tooling
+.shots/
+flask_local.log

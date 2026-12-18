@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - MealPlanner{% endblock %}
+
+{% block content %}
+
+
+<div class="dashboard-container">
+    <div class="dashboard-header">
+        <div class="header-left">
+            <h1>👋 Welcome Back!</h1>
+            <div class="date-display">{{ now.strftime('%A, %B %d') if now else '' }}</div>
+        </div>
+        <a href="{{ url_for('create_recipe') }}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> New Recipe
+        </a>
+    </div>
+
+    <!-- Search Section -->
+    <div class="search-section">
+        <div class="search-input-container">
+            <i class="fas fa-search search-icon"></i>
+            <input type="text" id="dashboard-search" placeholder="Search recipes, categories, ingredients..."
+                autocomplete="off">
+            <div id="search-suggestions" class="search-suggestions"></div>
+        </div>
+    </div>
+
+    <div class="stats-grid">
+        <a href="{{ url_for('browse') }}" class="stat-card">
+            <div class="stat-icon icon-recipes">
+                <i class="fas fa-book"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Total Recipes</h3>
+                <div class="stat-value">{{ total_recipes }}</div>
+            </div>
+        </a>
+
+        <div class="stat-card-wrapper">
+            <a href="{{ url_for('view_fridge') }}" class="stat-card">
+                <div class="stat-icon icon-fridge">
+                    <i class="fas fa-snowflake"></i>
+                </div>
+                <div class="stat-info">
+                    <h3>Fridge Items</h3>
+                    <div class="stat-value">{{ fridge_count }}</div>
+                </div>
+            </a>
+            {% if eat_soon_count > 0 %}
+            <div class="eat-soon-badge" title="{{ eat_soon_count }} items expiring soon">
+                <i class="fas fa-exclamation-triangle"></i> {{ eat_soon_count }} Eat Soon
+            </div>
+            {% endif %}
+        </div>
+
+        <a href="{{ url_for('display_plan', year=current_year, week=current_week, category='dinner') }}"
+            class="stat-card">
+            <div class="stat-icon icon-plans">
+                <i class="fas fa-calendar-alt"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Meal Plans</h3>
+                <div class="stat-value">View Week</div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('view_snacks') }}" class="stat-card">
+            <div class="stat-icon icon-snacks">
+                <i class="fas fa-cookie"></i>
+            </div>
+            <div class="stat-info">
+                <h3>Snacks Available</h3>
+                <div class="stat-value">{{ snack_count }}</div>
+            </div>
+        </a>
+    </div>
+
+    {% if snack_items %}
+    <div class="snacks-widget" style="margin-bottom: 40px; background: var(--card-background); padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
+        <h2 style="margin-top: 0; font-size: 1.5em; display: flex; align-items: center; gap: 10px;">
+            <i class="fas fa-cookie-bite" style="color: #e91e63;"></i> Active Snacks
+        </h2>
+        <div class="snack-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px;">
+            {% for snack in snack_items %}
+            <div class="snack-item-card" id="dash-snack-{{ snack.id }}" style="border: 1px solid var(--border-color); padding: 15px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <strong style="display: block; font-size: 1.1em;">{{ snack.data.get('name') }}</strong>
+                    <small style="color: var(--light-text);">
+                        Open for <span style="color: var(--primary-color); font-weight: 600;">{{ snack.days_open }} days</span>
+                    </small>
+                    <div style="margin-top: 5px;">
+                        <span class="badge" style="background-color: var(--md-primary-container); color: var(--md-on-primary-container); padding: 2px 8px; border-radius: 10px; font-size: 0.8em;">x{{ snack.data.get('quantity') }}</span>
+                    </div>
+                </div>
+                <button onclick="quickConsumeSnack({{ snack.id }}, this)" class="btn btn-tonal btn-sm">
+                    Eat 1
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        function quickConsumeSnack(snackId, btn) {
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+            fetch(`/api/snacks/${snackId}/consume`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ consume_all: false })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (data.is_consumed) {
+                        const card = document.getElementById(`dash-snack-${snackId}`);
+                        card.style.opacity = '0.5';
+                        card.style.pointerEvents = 'none';
+                        setTimeout(() => card.remove(), 1000);
+                    } else {
+                        const badge = document.querySelector(`#dash-snack-${snackId} .badge`);
+                        badge.innerText = `x${data.quantity}`;
+                        btn.innerHTML = originalText;
+                        btn.disabled = false;
+                    }
+                }
+            })
+            .catch(err => {
+                console.error('Error:', err);
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            });
+        }
+    </script>
+    {% endif %}
+
+    <h2 class="section-title">Recipe Breakdown</h2>
+    <div class="category-grid">
+        {% for cat in category_counts %}
+        <a href="{{ url_for('browse', filter=cat.name) }}" class="category-card">
+            <h4>{{ cat.name }}</h4>
+            <div class="count">{{ cat.count }}</div>
+            <div class="label">Recipes</div>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const searchInput = document.getElementById('dashboard-search');
+        const suggestionsContainer = document.getElementById('search-suggestions');
+        let debounceTimer;
+
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const query = searchInput.value.trim();
+                if (query.length > 0 && window.addSearchQuery) {
+                    window.addSearchQuery(query);
+                }
+            }
+        });
+
+        searchInput.addEventListener('input', (e) => {
+            clearTimeout(debounceTimer);
+            const query = e.target.value.trim();
+
+            if (query.length === 0) {
+                renderHistory();
+                return;
+            }
+
+            if (query.length < 2) {
+                suggestionsContainer.style.display = 'none';
+                return;
+            }
+
+            debounceTimer = setTimeout(() => {
+                fetch(`/api/search-recipes?q=${encodeURIComponent(query)}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        renderSuggestions(data);
+                    })
+                    .catch(err => {
+                        console.error('Search error:', err);
+                    });
+            }, 300);
+        });
+
+        function renderSuggestions(recipes) {
+            if (recipes.length === 0) {
+                suggestionsContainer.innerHTML = '<div class="no-results-suggestion">No recipes found...</div>';
+            } else {
+                suggestionsContainer.innerHTML = recipes.map(recipe => {
+                    const imageUrl = recipe.image_url || 'data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%3E%3Crect%20width%3D%2260%22%20height%3D%2260%22%20fill%3D%22%232a2a3a%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20font-size%3D%2230%22%3E🍳%3C%2Ftext%3E%3C%2Fsvg%3E';
+                    return `
+                        <a href="/recipe/${recipe.filename}" class="suggestion-item" onclick="onRecipeSelect('${recipe.title.replace(/'/g, "\\'")}')">
+                            <img src="${imageUrl}" alt="${recipe.title}" class="suggestion-img" onerror="this.src='data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%3E%3Crect%20width%3D%2260%22%20height%3D%2260%22%20fill%3D%22%232a2a3a%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20font-size%3D%2230%22%3E🍳%3C%2Ftext%3E%3C%2Fsvg%3E'">
+                            <div class="suggestion-info">
+                                <span class="suggestion-title">${recipe.title}</span>
+                                <div class="suggestion-meta">
+                                    <i class="fas fa-tag"></i> ${recipe.category}
+                                </div>
+                            </div>
+                        </a>
+                    `;
+                }).join('');
+            }
+            suggestionsContainer.style.display = 'block';
+        }
+
+        function renderHistory() {
+            if (typeof getSearchHistory !== 'function') return;
+            const history = getSearchHistory();
+            if (history.length === 0) {
+                suggestionsContainer.style.display = 'none';
+                return;
+            }
+
+            suggestionsContainer.innerHTML = `
+                <div style="padding: 10px 25px; font-size: 0.8em; color: #999; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid var(--border-color);">
+                    Recent Searches
+                </div>
+                ${history.map(query => `
+                    <div class="suggestion-item" style="cursor: pointer;" onclick="useHistory('${query.replace(/'/g, "\\'")}')">
+                        <i class="fas fa-history" style="color: #999; margin-right: 5px;"></i>
+                        <span class="suggestion-title" style="margin: 0; font-weight: 500;">${query}</span>
+                    </div>
+                `).join('')}
+            `;
+            suggestionsContainer.style.display = 'block';
+        }
+
+        window.onRecipeSelect = (title) => {
+            if (window.addSearchQuery) {
+                window.addSearchQuery(searchInput.value.trim() || title);
+            }
+        };
+
+        window.useHistory = (query) => {
+            searchInput.value = query;
+            searchInput.dispatchEvent(new Event('input'));
+            searchInput.focus();
+        };
+
+        window.addEventListener('useHistory', (e) => {
+            useHistory(e.detail.query);
+        });
+
+        window.addEventListener('historySynced', () => {
+            if (document.activeElement === searchInput && searchInput.value.trim().length === 0) {
+                renderHistory();
+            }
+        });
+
+        // Close suggestions when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!searchInput.contains(e.target) && !suggestionsContainer.contains(e.target)) {
+                suggestionsContainer.style.display = 'none';
+            }
+        });
+
+        // Show history or suggestions on focus
+        searchInput.addEventListener('focus', () => {
+            const query = searchInput.value.trim();
+            if (query.length === 0) {
+                renderHistory();
+            } else if (query.length >= 2) {
+                suggestionsContainer.style.display = 'block';
+            }
+        });
+    });
+</script>
+{% endblock %}

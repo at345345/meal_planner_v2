@@ -1,0 +1,1845 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}
+
+
+{% endblock %}
+
+{% block content %}
+
+
+<div class="recipe-container">
+
+    <!-- Mobile Top App Bar -->
+    <div class="recipe-top-bar">
+        <a href="javascript:history.back()" class="btn-icon" style="color:inherit;"><i class="fas fa-arrow-left"></i></a>
+        <h2 class="md-title" style="margin:0; font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:60%;">{{ recipe.title }}</h2>
+        <div class="nav-dropdown">
+            <a class="btn-icon nav-dropdown-trigger" onclick="toggleRecipeMenu(event)" style="color:inherit;"><i class="fas fa-ellipsis-v"></i></a>
+            <div id="recipeMobileMenu" class="dropdown-content" style="display:none; position:absolute; right:0; background:var(--card-background); border:1px solid var(--border-color); z-index:1000; min-width:180px; border-radius:8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <a href="#" onclick="openLogModal(); return false;" style="display:block; padding:12px;"><i class="fas fa-utensils"></i> Log Cooked</a>
+                <a href="#" onclick="openSnackLogModal(); return false;" style="display:block; padding:12px;"><i class="fas fa-cookie"></i> Add as Snack</a>
+                <a href="#" onclick="logToFridge(); return false;" style="display:block; padding:12px;"><i class="fas fa-snowflake"></i> Save to Fridge</a>
+                <a href="{{ url_for('edit_recipe', filename=recipe.filename) }}" style="display:block; padding:12px;"><i class="fas fa-edit"></i> Edit</a>
+                <a href="#" onclick="openShareModal(); return false;" style="display:block; padding:12px;"><i class="fas fa-share-alt"></i> Share</a>
+                <a href="#" onclick="openDeleteModal(); return false;" style="display:block; padding:12px; color:var(--md-error);"><i class="fas fa-trash-alt"></i> Delete</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="recipe-top-actions" style="display: flex; flex-wrap: wrap; gap: 10px;">
+        {% if year and week and category %}
+        <a href="{{ url_for('display_plan', year=year, week=week, category=category) }}" class="back-link">&larr; Back
+            to {{ category.title() }} Plan</a>
+        {% else %}
+        <a href="{{ url_for('browse') }}" class="back-link">&larr; Back to Browse</a>
+        {% endif %}
+    </div>
+
+    <div class="recipe-content">
+        <header class="recipe-header">
+            {% if recipe.image_url %}
+            <div class="recipe-cover"
+                style="width: 100%; height: 350px; overflow: hidden; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
+                <img src="{{ recipe.image_url }}" alt="{{ title }}"
+                    style="width: 100%; height: 100%; object-fit: cover;">
+            </div>
+            {% endif %}
+
+            <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap; margin-bottom: 10px;">
+                <h1 style="margin: 0;">{{ title }}</h1>
+
+                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                    {% if recipe.difficulty %}
+                    {% set diff_colors = {'Easy': '#28a745', 'Medium': '#ffc107', 'Hard': '#fd7e14', 'Chef': '#dc3545'}
+                    %}
+                    {% set bg_color = diff_colors.get(recipe.difficulty, '#6c757d') %}
+                    {% set text_color = '#000' if recipe.difficulty == 'Medium' else '#fff' %}
+
+                    <span
+                        style="background-color: {{ bg_color }}; color: {{ text_color }}; padding: 4px 10px; border-radius: 12px; font-size: 0.85em; font-weight: bold; text-transform: uppercase;">
+                        {{ recipe.difficulty }}
+                    </span>
+                    {% endif %}
+
+                    {% if categories %}
+                    {% for cat in categories %}
+                    <span
+                        style="background: #e2e8f0; color: #4a5568; padding: 2px 10px; border-radius: 12px; font-size: 0.8em; font-weight: 600; text-transform: capitalize;">
+                        {{ cat }}
+                    </span>
+                    {% endfor %}
+                    {% elif recipe.course %}
+                    <span
+                        style="background: #e2e8f0; color: #4a5568; padding: 2px 10px; border-radius: 12px; font-size: 0.8em; font-weight: 600; text-transform: capitalize;">
+                        {{ recipe.course }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Labels Section -->
+            <div class="recipe-labels-container"
+                style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 15px;">
+                <span style="font-size: 0.9em; color: #666; font-weight: 600;">Labels:</span>
+                <div id="recipe-labels-list" style="display: flex; flex-wrap: wrap; gap: 6px;">
+                    {% for label in labels %}
+                    <span class="label-chip" data-label="{{ label }}"
+                        style="display: inline-flex; align-items: center; gap: 5px; background: #e9ecef; color: #495057; padding: 4px 10px; border-radius: 15px; font-size: 0.85em; font-weight: 500;">
+                        {{ label }}
+                        <i class="fas fa-times" onclick="removeLabel('{{ label }}')"
+                            style="cursor: pointer; font-size: 0.9em; opacity: 0.6;"></i>
+                    </span>
+                    {% endfor %}
+                </div>
+
+                <div class="label-add-container" style="position: relative;">
+                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="toggleLabelDropdown()"
+                        id="add-label-btn" style="border-radius: 15px; padding: 2px 10px; font-size: 0.8em;">
+                        <i class="fas fa-plus"></i> Add Label
+                    </button>
+
+                    <div id="label-dropdown"
+                        style="display: none; position: absolute; top: 100%; left: 0; z-index: 100; background: var(--card-background); color: var(--body-text); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 200px; padding: 10px; margin-top: 5px;">
+                        <input type="text" id="label-search" placeholder="Search or add new..."
+                            style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.9em; margin-bottom: 8px;">
+                        <div id="label-suggestions" style="max-height: 150px; overflow-y: auto;">
+                            <!-- Suggestions injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Side Dish Section -->
+            <div class="recipe-side-dish-container"
+                style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;">
+                <span style="font-size: 0.9em; color: #666; font-weight: 600;">Recommended Side:</span>
+
+                <div id="side-dish-display" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    {% if side_dishes %}
+                    {% for sd in side_dishes %}
+                    <div
+                        style="display: flex; align-items: center; gap: 8px; background: #fff3e0; border: 1px solid #ffe0b2; padding: 4px 12px; border-radius: 15px; font-size: 0.9em;">
+                        <i class="fas fa-utensils" style="color: #ef6c00;"></i>
+                        <a href="{{ url_for('recipe_detail', filename=sd.filename, year=year, week=week, category='side dish') }}"
+                            style="color: #ef6c00; font-weight: 600; text-decoration: none;">
+                            {{ sd.title }}
+                        </a>
+                        <i class="fas fa-times" onclick="removeSideDish('{{ sd.filename }}')"
+                            style="cursor: pointer; font-size: 0.8em; opacity: 0.5; margin-left: 5px;"
+                            title="Remove side dish"></i>
+                    </div>
+                    {% endfor %}
+                    {% else %}
+                    <span style="font-style: italic; color: #999; font-size: 0.9em;">None assigned</span>
+                    {% endif %}
+                </div>
+
+                <div class="side-dish-add-container" style="position: relative;">
+                    <button type="button" class="btn btn-sm btn-outline-warning" onclick="toggleSideDishDropdown()"
+                        id="assign-side-btn" style="border-radius: 15px; padding: 2px 10px; font-size: 0.8em;">
+                        <i class="fas fa-link"></i> Add Side
+                    </button>
+
+                    <div id="side-dish-dropdown"
+                        style="display: none; position: absolute; top: 100%; left: 0; z-index: 101; background: var(--card-background); color: var(--body-text); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); width: 250px; padding: 10px; margin-top: 5px;">
+                        <input type="text" id="side-dish-search" placeholder="Search recipes..."
+                            style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.9em; margin-bottom: 8px;">
+                        <div id="side-dish-suggestions" style="max-height: 200px; overflow-y: auto;">
+                            <!-- Side dish list injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% if recipe.description %}
+            <p class="description" style="margin-top: 10px;">{{ recipe.description }}</p>
+            {% endif %}
+        </header>
+        <script>
+            const currentLabels = {{ labels | tojson }};
+            const allLabels = {{ all_labels | tojson }};
+
+            function toggleLabelDropdown() {
+                const dropdown = document.getElementById('label-dropdown');
+                dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
+                if (dropdown.style.display === 'block') {
+                    document.getElementById('label-search').focus();
+                    renderSuggestions('');
+                }
+            }
+
+            function renderSuggestions(query) {
+                const container = document.getElementById('label-suggestions');
+                container.innerHTML = '';
+
+                const filtered = allLabels.filter(l =>
+                    l.toLowerCase().includes(query.toLowerCase()) &&
+                    !currentLabels.includes(l)
+                );
+
+                if (filtered.length === 0 && query.trim() !== '' && !currentLabels.includes(query.trim())) {
+                    const div = document.createElement('div');
+                    div.style.padding = '8px';
+                    div.style.cursor = 'pointer';
+                    div.style.fontSize = '0.9em';
+                    div.style.background = '#f0f7ff';
+                    div.innerHTML = `Create "<strong>${query}</strong>"`;
+                    div.onclick = () => addLabel(query.trim());
+                    container.appendChild(div);
+                }
+
+                filtered.forEach(l => {
+                    const div = document.createElement('div');
+                    div.style.padding = '8px';
+                    div.style.cursor = 'pointer';
+                    div.style.fontSize = '0.9em';
+                    div.innerText = l;
+                    div.onmouseover = () => div.style.background = '#f8f9fa';
+                    div.onmouseout = () => div.style.background = 'transparent';
+                    div.onclick = () => addLabel(l);
+                    container.appendChild(div);
+                });
+            }
+
+            document.getElementById('label-search').addEventListener('input', (e) => {
+                renderSuggestions(e.target.value);
+            });
+
+            // Close dropdown on click outside
+            window.addEventListener('click', (e) => {
+                const container = document.querySelector('.label-add-container');
+                if (container && !container.contains(e.target)) {
+                    document.getElementById('label-dropdown').style.display = 'none';
+                }
+            });
+
+            function addLabel(label) {
+                if (!currentLabels.includes(label)) {
+                    const updatedLabels = [...currentLabels, label];
+                    updateLabelsOnServer(updatedLabels);
+                }
+                document.getElementById('label-dropdown').style.display = 'none';
+                document.getElementById('label-search').value = '';
+            }
+
+            function removeLabel(label) {
+                const updatedLabels = currentLabels.filter(l => l !== label);
+                updateLabelsOnServer(updatedLabels);
+            }
+
+            function updateLabelsOnServer(newLabels) {
+                const btn = document.getElementById('add-label-btn');
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+                fetch(`/api/recipe/${document.getElementById('recipe_filename_hidden').value}/labels`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ labels: newLabels })
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            location.reload(); // Quickest way to update UI and state
+                        } else {
+                            alert('Error updating labels: ' + data.message);
+                            btn.disabled = false;
+                            btn.innerHTML = originalText;
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Failed to update labels.');
+                        btn.disabled = false;
+                        btn.innerHTML = originalText;
+                    });
+            }
+
+            const currentSideDishes = {{ side_dishes | map(attribute = 'filename') | list | tojson }};
+            let allSideDishes = [];
+
+            function toggleSideDishDropdown() {
+                const dropdown = document.getElementById('side-dish-dropdown');
+                const isOpening = dropdown.style.display === 'none';
+                dropdown.style.display = isOpening ? 'block' : 'none';
+
+                if (isOpening) {
+                    document.getElementById('side-dish-search').focus();
+                    if (allSideDishes.length === 0) {
+                        fetch('/api/side-dishes')
+                            .then(res => res.json())
+                            .then(data => {
+                                allSideDishes = data;
+                                renderSideDishSuggestions('');
+                            });
+                    } else {
+                        renderSideDishSuggestions('');
+                    }
+                }
+            }
+
+            function renderSideDishSuggestions(query) {
+                const container = document.getElementById('side-dish-suggestions');
+                container.innerHTML = '';
+
+                const filtered = allSideDishes.filter(s =>
+                    s.title.toLowerCase().includes(query.toLowerCase()) &&
+                    !currentSideDishes.includes(s.filename) &&
+                    s.filename !== document.getElementById('recipe_filename_hidden').value
+                );
+
+                if (filtered.length === 0) {
+                    container.innerHTML = '<div style="padding: 8px; color: #999; font-size: 0.9em;">No additional side dishes found</div>';
+                    return;
+                }
+
+                filtered.forEach(side => {
+                    const div = document.createElement('div');
+                    div.style.padding = '10px';
+                    div.style.cursor = 'pointer';
+                    div.style.fontSize = '0.9em';
+                    div.style.borderBottom = '1px solid #f0f0f0';
+                    div.innerText = side.title;
+                    div.onmouseover = () => div.style.background = '#fff8e1';
+                    div.onmouseout = () => div.style.background = 'transparent';
+                    div.onclick = () => addSideDish(side.filename);
+                    container.appendChild(div);
+                });
+            }
+
+            document.getElementById('side-dish-search').addEventListener('input', (e) => {
+                renderSideDishSuggestions(e.target.value);
+            });
+
+            window.addEventListener('click', (e) => {
+                const container = document.querySelector('.side-dish-add-container');
+                if (container && !container.contains(e.target)) {
+                    document.getElementById('side-dish-dropdown').style.display = 'none';
+                }
+            });
+
+            function addSideDish(filename) {
+                const updated = [...currentSideDishes, filename];
+                updateSideDishesOnServer(updated);
+            }
+
+            function removeSideDish(filename) {
+                const updated = currentSideDishes.filter(f => f !== filename);
+                updateSideDishesOnServer(updated);
+            }
+
+            function updateSideDishesOnServer(newList) {
+                const btn = document.getElementById('assign-side-btn');
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+                fetch(`/api/recipe/${document.getElementById('recipe_filename_hidden').value}/side-dishes`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ side_dishes: newList })
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            location.reload();
+                        } else {
+                            alert('Error updating side dishes: ' + data.message);
+                            btn.disabled = false;
+                            btn.innerHTML = originalText;
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Failed to update side dishes.');
+                        btn.disabled = false;
+                        btn.innerHTML = originalText;
+                    });
+            }
+        </script>
+
+        {% if recipe_html %}
+        <div class="main-column">
+            {{ recipe_html|safe }}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Recipe Comments Section (news-blog style) -->
+    <section class="recipe-comments-section">
+        <h2 class="recipe-comments-heading">
+            <i class="fas fa-comments"></i>
+            Comments
+            <span class="recipe-comments-count" id="recipe-comments-count">{{ recipe_comments|length }}</span>
+        </h2>
+        <div class="recipe-comments-list" id="recipe-comments-list">
+            {% for c in recipe_comments %}
+            <div class="comment-card" data-id="{{ c.id }}" data-created="{{ c.created_ts }}" data-updated="{{ c.updated_ts or '' }}">
+                <p class="comment-text">{{ c.text }}</p>
+                <div class="comment-meta">
+                    <span class="comment-time">
+                        {{ c.created_display }} <span class="comment-relative" data-ts="{{ c.created_ts }}">{{ c.created_relative }}</span>
+                    </span>
+                    {% if c.updated_ts %}
+                    <span class="comment-edited"> · edited {{ c.updated_display }} <span class="comment-relative" data-ts="{{ c.updated_ts }}">{{ c.updated_relative }}</span></span>
+                    {% endif %}
+                    <button type="button" class="comment-edit-btn" onclick="startEditComment(this)"><i class="fas fa-pen"></i> Edit</button>
+                </div>
+                <div class="comment-edit-box" hidden>
+                    <textarea class="comment-edit-textarea" rows="2"></textarea>
+                    <div class="comment-edit-actions">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveCommentEdit(this)"><i class="fas fa-check"></i> Save</button>
+                        <button type="button" class="btn btn-sm" onclick="cancelCommentEdit(this)"><i class="fas fa-times"></i> Cancel</button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            {% if not recipe_comments %}<p class="comments-empty" id="recipe-comments-empty">No comments yet — be the first to leave one.</p>{% endif %}
+        </div>
+        <form class="comment-composer" onsubmit="submitNewComment(event)">
+            <label for="comment-composer-textarea" class="comment-composer-label">Leave a comment</label>
+            <textarea id="comment-composer-textarea" name="text" class="comment-composer-textarea" rows="3" placeholder="Share a tip, how it turned out, what you'd change next time..." maxlength="2000"></textarea>
+            <div class="comment-composer-actions">
+                <button type="submit" class="btn btn-primary comment-add-btn"><i class="fas fa-paper-plane"></i> Post Comment</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<!-- Context Menu -->
+<div id="ingredient-context-menu">
+    <!-- AI ACTION INTEGRATION -->
+    <button class="context-menu-item" id="ai-change-btn" style="color: var(--primary-color); font-weight: 600;">
+        <i class="fas fa-robot"></i> Request AI Change
+    </button>
+    <div class="context-menu-divider"></div>
+    <!-- END AI INTEGRATION -->
+    <button class="context-menu-item" id="mark-new-btn">
+        <i class="fas fa-plus-circle"></i> Mark as New Ingredient
+    </button>
+    <button class="context-menu-item" id="link-existing-btn">
+        <i class="fas fa-link"></i> Link to Existing...
+    </button>
+    <div class="context-menu-divider"></div>
+    <button class="context-menu-item danger" id="unmark-btn">
+        <i class="fas fa-unlink"></i> Unmark Ingredient
+    </button>
+</div>
+
+<!-- AI INTEGRATION HTML -->
+<!-- AI Request Modal -->
+<div id="aiRequestModal" class="modal">
+    <div class="modal-content" style="max-width: 500px; border-top: 5px solid var(--primary-color);">
+        <div class="modal-header"><h3><i class="fas fa-comment-dots"></i> AI Change Request</h3></div>
+        <div class="modal-body">
+            <label>Selected Text:</label>
+            <div id="ai-selected-text" style="padding:10px; background:#f8f9fa; border-radius:6px; font-size:0.9em; margin-bottom:15px; font-style:italic; max-height: 100px; overflow-y: auto;"></div>
+            <textarea id="ai-prompt" class="form-control" rows="3" placeholder="e.g. Double this quantity..." style="width:100%; padding:10px; border-radius:6px; border:1px solid #ddd;"></textarea>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" style="flex:1;" onclick="closeAiRequestModal()">Cancel</button>
+            <button id="submitAiBtn" class="btn btn-primary" style="flex:1;" onclick="addAiDraft()">Add to Draft</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI Draft Bar -->
+<div id="ai-draft-bar" class="ai-draft-bar">
+    <div class="ai-draft-info">
+        <span class="ai-draft-count" id="draft-count-badge">0</span>
+        <span style="font-weight: 600;">Changes in Draft</span>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button class="btn btn-sm btn-primary" onclick="submitAiReview()">Submit Review</button>
+    </div>
+</div>
+
+<!-- AI Notification Bar (for completed jobs) -->
+<div id="ai-notification-bar" class="ai-draft-bar" style="background: #e6ffec; border-top-color: #28a745;">
+    <div class="ai-draft-info">
+        <span class="ai-draft-count" style="background: #28a745;"><i class="fas fa-check"></i></span>
+        <span style="font-weight: 600; color: #166534;">AI has prepared suggestions for this recipe!</span>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <a href="{{ url_for('ai_jobs') }}" class="btn btn-sm btn-success">Review & Apply</a>
+    </div>
+</div>
+
+<!-- AI Chat FAB & Modal -->
+<button class="ai-chat-fab fab" id="ai-chat-fab" onclick="toggleChat()" title="Ask AI about this recipe">
+    <i class="fas fa-comment-alt fa-lg"></i>
+</button>
+
+<div id="aiChatModal" class="modal">
+    <div class="modal-content chat-modal-content">
+        <div class="chat-header">
+            <span style="font-weight: 600;"><i class="fas fa-robot"></i> Recipe Assistant</span>
+            <div style="display: flex; gap: 10px;">
+                <button onclick="clearChat()" style="background:none; border:none; color:white; cursor:pointer;" title="Clear Chat"><i class="fas fa-redo-alt"></i></button>
+                <button onclick="toggleChat()" style="background:none; border:none; color:white; cursor:pointer;"><i class="fas fa-times"></i></button>
+            </div>
+        </div>
+        <div id="chat-messages" class="chat-messages">
+            <div class="message ai">Hi! I'm your culinary assistant. Feel free to ask me anything about this recipe!</div>
+        </div>
+        <div id="ai-typing" class="typing-indicator">
+            <span></span><span></span><span></span>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="chat-input" placeholder="Type your question..." onkeypress="if(event.key==='Enter') sendChat()">
+            <button onclick="sendChat()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+</div>
+<!-- END AI INTEGRATION HTML -->
+
+<!-- Link Ingredient Modal -->
+<div id="linkIngredientModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Link Ingredient</h3>
+            <p style="color: #666; font-size: 0.9em;">Map "<span id="linking-text-display"></span>" to an existing ingredient</p>
+        </div>
+        <div class="modal-body">
+            <div class="form-group mb-3">
+                <input type="text" id="ingredient-search" class="form-control" placeholder="Search ingredients..." onkeyup="filterIngredientList()">
+            </div>
+            <div id="ingredient-list-container" style="max-height: 300px; overflow-y: auto; border: 1px solid #eee; border-radius: 6px;">
+                <!-- List populated via JS -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeLinkModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Log Cooked Modal -->
+<div id="logCookedModal" class="modal">
+    <div class="modal-content" style="max-width: 500px;">
+        <div class="modal-header">
+            <h3>Log Cooked Meal</h3>
+            <p style="color: #666; font-size: 0.9em;">{{ title }}</p>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="cook_date">When did you cook this?</label>
+                <div style="display: flex; gap: 5px; margin-bottom: 8px;">
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="setDateShortcut('cook_date', 0)"
+                        style="padding: 2px 8px; font-size: 0.8em;">Today</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="setDateShortcut('cook_date', -1)"
+                        style="padding: 2px 8px; font-size: 0.8em;">Yesterday</button>
+                </div>
+                <input type="date" id="cook_date" value="{{ today_iso if today_iso else '' }}">
+            </div>
+
+            <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
+
+            <h4 style="margin-bottom: 10px; font-size: 1em; color: var(--md-on-surface);">Fridge Storage</h4>
+            <div style="display: flex; gap: 10px;">
+                <div class="form-group" style="flex: 1;">
+                    <label for="fridge_quantity">Quantity (Servings)</label>
+                    <input type="number" id="fridge_quantity" value="1" min="0"
+                        style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label for="fridge_shelf_life">Days Good For</label>
+                    <input type="number" id="fridge_shelf_life" value="7" min="1" max="30"
+                        style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+                </div>
+            </div>
+
+            <h4 style="margin-bottom: 10px; font-size: 1em; color: var(--md-on-surface); margin-top: 15px;">Freezer Storage</h4>
+            <div style="display: flex; gap: 10px;">
+                <div class="form-group" style="flex: 1;">
+                    <label for="freezer_quantity">Quantity (Servings)</label>
+                    <input type="number" id="freezer_quantity" value="0" min="0"
+                        style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label for="freezer_shelf_life">Days Good For</label>
+                    <input type="number" id="freezer_shelf_life" value="90" min="1" max="365"
+                        style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px;">
+                </div>
+            </div>
+
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="closeLogModal()">Cancel</button>
+            <button id="saveLogBtn" class="btn btn-primary" style="flex: 1;" onclick="submitLog()">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- Snack Log Modal -->
+<div id="snackLogModal" class="modal">
+    <div class="modal-content" style="max-width: 420px; border-top: 5px solid #ffc107;">
+        <div class="modal-header">
+            <h3><i class="fas fa-cookie"></i> Add as Snack</h3>
+            <p style="color: #666; font-size: 0.9em;">{{ title }}</p>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="snack_quantity">Quantity (Units)</label>
+                <input type="number" id="snack_quantity" value="1" min="1">
+            </div>
+
+            <div class="form-group">
+                <label>Shelf Life</label>
+                <div class="snack-preset-pills" id="snack-shelf-pills">
+                    <button type="button" class="snack-preset-pill" onclick="snackSetShelf(7, this)">7 days</button>
+                    <button type="button" class="snack-preset-pill" onclick="snackSetShelf(14, this)">14 days</button>
+                    <button type="button" class="snack-preset-pill sp-active" onclick="snackSetShelf(30, this)">30 days</button>
+                    <button type="button" class="snack-preset-pill" id="snack-shelf-custom-btn" onclick="snackToggleCustomShelf(this)">Custom</button>
+                </div>
+                <input type="number" id="snack_shelf_life" value="30" min="1" placeholder="Days…">
+            </div>
+
+            <div class="form-group">
+                <label>Date Added</label>
+                <div class="snack-preset-pills" style="margin-bottom:8px;">
+                    <button type="button" class="snack-date-pill sd-active" id="snack-date-today" onclick="snackSetDate(0, this)">Today</button>
+                    <button type="button" class="snack-date-pill" id="snack-date-yest" onclick="snackSetDate(-1, this)">Yesterday</button>
+                    <button type="button" class="snack-date-pill" id="snack-date-custom" onclick="snackShowCustomDate(this)">Custom</button>
+                </div>
+                <input type="date" id="snack_date">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="closeSnackLogModal()">Cancel</button>
+            <button id="saveSnackBtn" class="btn btn-warning" style="flex: 1;" onclick="submitSnackLog()">Add</button>
+        </div>
+    </div>
+</div>
+
+<!-- Share Modal -->
+<div id="shareModal" class="modal">
+    <div class="modal-content" style="max-width: 500px; border-top: 5px solid #17a2b8;">
+        <div class="modal-header">
+            <h3><i class="fas fa-share-alt"></i> Share Recipe</h3>
+            <p style="color: var(--md-on-surface-variant); font-size: 0.9em;">{{ title }}</p>
+        </div>
+        <div class="modal-body" style="position: relative;">
+            <div id="shareModalLoading" style="position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: color-mix(in srgb, var(--md-surface) 85%, transparent); border-radius: 8px; z-index: 10;">
+                <i class="fas fa-spinner fa-spin" style="font-size: 2em; color: var(--md-primary);"></i>
+                <div style="font-weight: 600; color: var(--md-on-surface);">Loading share options, please wait…</div>
+            </div>
+            <div class="share-options" style="display: flex; flex-direction: column; gap: 20px;">
+                <!-- PDF Section -->
+                <div class="share-section" style="padding: 15px; background: var(--md-surface-container); border-radius: 10px;">
+                    <h4 style="margin: 0 0 10px 0; font-size: 1.1em;"><i class="fas fa-file-pdf"
+                            style="color: #dc3545;"></i> Download PDF</h4>
+                    <p style="font-size: 0.85em; color: var(--md-on-surface-variant); margin-bottom: 12px;">Get a clean, printable PDF version
+                        of this recipe.</p>
+                    <a href="{{ url_for('recipe_pdf', filename=filename) }}" id="downloadPdfBtn"
+                        class="btn btn-primary btn-block" style="width: 100%; text-align: center;"
+                        onclick="this.classList.add('disabled'); this.innerHTML='<i class=\'fas fa-spinner fa-spin\'></i> Generating...';">
+                        <i class="fas fa-download"></i> Download PDF
+                    </a>
+                </div>
+
+                <!-- Shareable Link Section -->
+                <div class="share-section" style="padding: 15px; background: var(--md-surface-container); border-radius: 10px;">
+                    <h4 style="margin: 0 0 10px 0; font-size: 1.1em;"><i class="fas fa-link"
+                            style="color: var(--md-success);"></i> Shareable Link <span id="shareLinkStatusIcon" style="display: none; margin-left: 8px;"></span></h4>
+                    <p style="font-size: 0.85em; color: var(--md-on-surface-variant); margin-bottom: 12px;">Generate a permanent link to a PDF
+                        version of this recipe.</p>
+                    <button id="generateLinkBtn" class="btn btn-primary" style="width: 100%;"
+                        onclick="generateShareLink()">
+                        <i class="fas fa-link"></i> Generate Link
+                    </button>
+                    <div id="shareLinkResult" style="display: none; margin-top: 12px;">
+                        <input type="text" id="shareLinkUrl" readonly
+                            style="width: 100%; padding: 10px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 0.85em; background: var(--md-surface); margin-bottom: 8px; box-sizing: border-box;">
+                        <button id="copyLinkBtn" class="btn btn-secondary" style="width: 100%;"
+                            onclick="copyShareLink()">
+                            <i class="fas fa-copy"></i> Copy to Clipboard
+                        </button>
+                    </div>
+                    <div id="shareLinkError" style="display: none; color: var(--md-error); font-size: 0.85em; margin-top: 10px;"></div>
+                </div>
+
+                <!-- Email Section -->
+                <div class="share-section" style="padding: 15px; background: var(--md-surface-container); border-radius: 10px;">
+                    <h4 style="margin: 0 0 10px 0; font-size: 1.1em;"><i class="fas fa-envelope"
+                            style="color: #007bff;"></i> Send via Email</h4>
+                    <p style="font-size: 0.85em; color: var(--md-on-surface-variant); margin-bottom: 12px;">Send the full recipe details to one
+                        or more email addresses.</p>
+                    <div class="form-group">
+                        <label for="share_emails" style="font-size: 0.85em;">Recipients (comma separated)</label>
+                        <input type="text" id="share_emails" placeholder="email@example.com"
+                            value="{{ notification_recipients | join(', ') if notification_recipients else '' }}"
+                            style="width: 100%; padding: 10px; border: 1px solid var(--md-outline-variant); border-radius: 6px; font-size: 0.9em;">
+                    </div>
+                    <button id="sendEmailBtn" class="btn btn-success" style="width: 100%; margin-top: 10px;"
+                        onclick="sendShareEmail()">
+                        <i class="fas fa-paper-plane"></i> Send Email
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="closeShareModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteConfirmationModal" class="modal">
+    <div class="modal-content" style="max-width: 400px; border-top: 5px solid #dc3545;">
+        <div class="modal-header">
+            <h3 style="color: #dc3545;"><i class="fas fa-exclamation-triangle"></i> Delete Recipe?</h3>
+        </div>
+        <div class="modal-body">
+            <p>This action is <strong>permanent</strong> and cannot be undone.</p>
+            <p>Please type <strong>DELETE</strong> (all caps) below to confirm.</p>
+            <input type="text" id="delete_confirm_input" placeholder="DELETE"
+                style="width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-weight: bold; text-align: center; font-size: 1.2em; margin-top: 10px;">
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" style="flex: 1;" onclick="closeDeleteModal()">Cancel</button>
+            <button id="confirmDeleteBtn" class="btn btn-danger" style="flex: 1;" onclick="confirmDeletion()" disabled>
+                Delete Forever
+            </button>
+        </div>
+    </div>
+</div>
+
+<input type="hidden" id="recipe_title_hidden" value="{{ title }}">
+<input type="hidden" id="recipe_filename_hidden" value="{{ filename }}">
+
+<script>
+    function setDateShortcut(inputId, daysOffset) {
+        const date = new Date();
+        date.setDate(date.getDate() + daysOffset);
+        document.getElementById(inputId).value = date.toISOString().split('T')[0];
+    }
+
+    // Set default date to today
+    document.addEventListener('DOMContentLoaded', () => {
+        const dateInput = document.getElementById('cook_date');
+        if (dateInput && !dateInput.value) {
+            dateInput.value = new Date().toISOString().split('T')[0];
+        }
+    });
+
+    function openLogModal() {
+        document.getElementById('logCookedModal').style.display = 'flex';
+    }
+
+    function closeLogModal() {
+        document.getElementById('logCookedModal').style.display = 'none';
+    }
+
+    function submitLog() {
+        const btn = document.getElementById('saveLogBtn');
+        const cookDate = document.getElementById('cook_date').value;
+        const fridgeQty = document.getElementById('fridge_quantity').value;
+        const fridgeLife = document.getElementById('fridge_shelf_life').value;
+        const freezerQty = document.getElementById('freezer_quantity').value;
+        const freezerLife = document.getElementById('freezer_shelf_life').value;
+
+        if (!cookDate) {
+            alert('Please select a date.');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+        const payload = {
+            recipe_name: document.getElementById('recipe_title_hidden').value,
+            date_cooked: cookDate,
+            filename: document.getElementById('recipe_filename_hidden').value,
+            fridge_quantity: fridgeQty,
+            fridge_shelf_life: fridgeLife,
+            freezer_quantity: freezerQty,
+            freezer_shelf_life: freezerLife
+        };
+
+        fetch('/log-cooked-recipe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    closeLogModal();
+                    if (parseInt(fridgeQty) > 0 || parseInt(freezerQty) > 0) {
+                        window.location.href = "{{ url_for('view_fridge') }}";
+                    } else {
+                        alert('Logged successfully!');
+                        btn.disabled = false;
+                        btn.innerText = 'Save';
+                    }
+                } else {
+                    alert('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerText = 'Save';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Failed to save log.');
+                btn.disabled = false;
+                btn.innerText = 'Save';
+            });
+    }
+
+    // ---- Snack Modal helpers ----
+    function snackGetLocalDate(daysOffset) {
+        const d = new Date();
+        d.setDate(d.getDate() + daysOffset);
+        return d.getFullYear() + '-' +
+            String(d.getMonth() + 1).padStart(2, '0') + '-' +
+            String(d.getDate()).padStart(2, '0');
+    }
+
+    function snackSetShelf(days, btn) {
+        document.getElementById('snack_shelf_life').value = days;
+        document.querySelectorAll('#snack-shelf-pills .snack-preset-pill').forEach(p => p.classList.remove('sp-active'));
+        btn.classList.add('sp-active');
+    }
+
+    function snackToggleCustomShelf(btn) {
+        // Custom button just focuses the input so user can type
+        document.getElementById('snack_shelf_life').focus();
+        document.querySelectorAll('#snack-shelf-pills .snack-preset-pill').forEach(p => p.classList.remove('sp-active'));
+        btn.classList.add('sp-active');
+    }
+
+    function snackSetDate(daysOffset, btn) {
+        document.getElementById('snack_date').value = snackGetLocalDate(daysOffset);
+        ['snack-date-today','snack-date-yest','snack-date-custom'].forEach(id => document.getElementById(id)?.classList.remove('sd-active'));
+        btn.classList.add('sd-active');
+    }
+
+    function snackShowCustomDate(btn) {
+        document.getElementById('snack_date').focus();
+        ['snack-date-today','snack-date-yest','snack-date-custom'].forEach(id => document.getElementById(id)?.classList.remove('sd-active'));
+        btn.classList.add('sd-active');
+    }
+
+    function openSnackLogModal() {
+        // Reset shelf life to 30 days
+        document.querySelectorAll('#snack-shelf-pills .snack-preset-pill').forEach(p => p.classList.remove('sp-active'));
+        const activePill = document.querySelector('#snack-shelf-pills .snack-preset-pill:nth-child(3)');
+        if (activePill) activePill.classList.add('sp-active');
+        document.getElementById('snack_shelf_life').value = 30;
+
+        // Reset date to today
+        document.getElementById('snack_date').value = snackGetLocalDate(0);
+        ['snack-date-today','snack-date-yest','snack-date-custom'].forEach(id => document.getElementById(id)?.classList.remove('sd-active'));
+        document.getElementById('snack-date-today').classList.add('sd-active');
+
+        document.getElementById('snack_quantity').value = 1;
+        document.getElementById('snackLogModal').style.display = 'flex';
+    }
+
+    function closeSnackLogModal() {
+        document.getElementById('snackLogModal').style.display = 'none';
+    }
+
+    function submitSnackLog() {
+        const btn = document.getElementById('saveSnackBtn');
+        const qty = document.getElementById('snack_quantity').value;
+        const life = document.getElementById('snack_shelf_life').value || 30;
+        const date = document.getElementById('snack_date').value || snackGetLocalDate(0);
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+
+        const payload = {
+            recipe_name: document.getElementById('recipe_title_hidden').value,
+            filename: document.getElementById('recipe_filename_hidden').value,
+            quantity: qty,
+            shelf_life: life,
+            date_added: date
+        };
+
+        fetch('/api/snacks/log-recipe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    closeSnackLogModal();
+                    window.location.href = "{{ url_for('view_snacks') }}";
+                } else {
+                    alert('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerText = 'Add';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Failed to add snack.');
+                btn.disabled = false;
+                btn.innerText = 'Add';
+            });
+    }
+
+
+    function openDeleteModal() {
+        document.getElementById('deleteConfirmationModal').style.display = 'flex';
+        document.getElementById('delete_confirm_input').value = '';
+        document.getElementById('confirmDeleteBtn').disabled = true;
+        document.getElementById('delete_confirm_input').focus();
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteConfirmationModal').style.display = 'none';
+    }
+
+    document.getElementById('delete_confirm_input').addEventListener('input', (e) => {
+        const btn = document.getElementById('confirmDeleteBtn');
+        btn.disabled = e.target.value !== 'DELETE';
+    });
+
+    function confirmDeletion() {
+        const btn = document.getElementById('confirmDeleteBtn');
+        const confirmVal = document.getElementById('delete_confirm_input').value;
+
+        if (confirmVal !== 'DELETE') return;
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Deleting...';
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = "{{ url_for('delete_recipe', filename=filename) }}";
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    function setShareModalLoading(show) {
+        const overlay = document.getElementById('shareModalLoading');
+        if (overlay) overlay.style.display = show ? 'flex' : 'none';
+    }
+
+    function setShareLinkValidityIcon(valid) {
+        const icon = document.getElementById('shareLinkStatusIcon');
+        const errorDiv = document.getElementById('shareLinkError');
+        if (valid) {
+            if (icon) {
+                icon.className = 'fas fa-check-circle';
+                icon.style.color = 'var(--md-success)';
+                icon.title = 'Link is valid';
+                icon.style.display = 'inline-block';
+            }
+            if (errorDiv) {
+                errorDiv.style.display = 'none';
+                errorDiv.textContent = '';
+            }
+        } else {
+            if (icon) {
+                icon.className = 'fas fa-times-circle';
+                icon.style.color = 'var(--md-error)';
+                icon.title = 'Link is broken — regenerate it';
+                icon.style.display = 'inline-block';
+            }
+            if (errorDiv) {
+                errorDiv.textContent = 'This link is no longer valid. Please regenerate it.';
+                errorDiv.style.display = 'block';
+            }
+        }
+    }
+
+    function openShareModal() {
+        document.getElementById('shareModal').style.display = 'flex';
+        setShareModalLoading(true);
+        const urlInput = document.getElementById('shareLinkUrl');
+        const icon = document.getElementById('shareLinkStatusIcon');
+        const recipeFilename = document.getElementById('recipe_filename_hidden') ? document.getElementById('recipe_filename_hidden').value : '{{ filename }}';
+
+        if (urlInput && urlInput.value) {
+            checkShareLinkValidity();
+        } else {
+            if (icon) {
+                icon.className = 'fas fa-circle-notch fa-spin';
+                icon.style.color = 'var(--md-outline)';
+                icon.title = 'Checking for an existing share link...';
+                icon.style.display = 'inline-block';
+            }
+            fetch('/api/recipe/' + encodeURIComponent(recipeFilename) + '/share-link')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success' && data.has_link && data.url) {
+                        if (urlInput) urlInput.value = data.url;
+                        const resultDiv = document.getElementById('shareLinkResult');
+                        if (resultDiv) resultDiv.style.display = 'block';
+                        const genBtn = document.getElementById('generateLinkBtn');
+                        if (genBtn) {
+                            genBtn.innerHTML = '<i class="fas fa-redo"></i> Regenerate Link';
+                        }
+                        setShareLinkValidityIcon(data.valid);
+                    } else {
+                        if (icon) {
+                            icon.style.display = 'none';
+                        }
+                    }
+                    setShareModalLoading(false);
+                })
+                .catch(err => {
+                    console.error(err);
+                    if (icon) {
+                        icon.style.display = 'none';
+                    }
+                    setShareModalLoading(false);
+                });
+        }
+    }
+
+    function closeShareModal() {
+        document.getElementById('shareModal').style.display = 'none';
+        // Reset button state
+        const btn = document.getElementById('sendEmailBtn');
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+        }
+        const genBtn = document.getElementById('generateLinkBtn');
+        if (genBtn && genBtn.disabled) {
+            genBtn.disabled = false;
+        }
+    }
+
+    function checkShareLinkValidity() {
+        const icon = document.getElementById('shareLinkStatusIcon');
+        const errorDiv = document.getElementById('shareLinkError');
+        const genBtn = document.getElementById('generateLinkBtn');
+        const recipeFilename = document.getElementById('recipe_filename_hidden') ? document.getElementById('recipe_filename_hidden').value : '{{ filename }}';
+
+        if (icon) {
+            icon.className = 'fas fa-circle-notch fa-spin';
+            icon.style.color = 'var(--md-outline)';
+            icon.title = 'Checking link validity...';
+            icon.style.display = 'inline-block';
+        }
+        if (errorDiv) {
+            errorDiv.style.display = 'none';
+            errorDiv.textContent = '';
+        }
+
+        fetch('/api/recipe/' + encodeURIComponent(recipeFilename) + '/share-link')
+            .then(response => response.json())
+            .then(data => {
+                if (genBtn) {
+                    genBtn.disabled = false;
+                }
+                setShareLinkValidityIcon(data.status === 'success' && data.has_link && data.valid);
+                setShareModalLoading(false);
+            })
+            .catch(err => {
+                console.error(err);
+                if (genBtn) {
+                    genBtn.disabled = false;
+                }
+                if (icon) {
+                    icon.className = 'fas fa-times-circle';
+                    icon.style.color = 'var(--md-error)';
+                    icon.title = 'Link is broken — regenerate it';
+                    icon.style.display = 'inline-block';
+                }
+                if (errorDiv) {
+                    errorDiv.textContent = 'Could not verify link. Please regenerate if unsure.';
+                    errorDiv.style.display = 'block';
+                }
+                setShareModalLoading(false);
+            });
+    }
+
+    function sendShareEmail() {
+        const emails = document.getElementById('share_emails').value.trim();
+        if (!emails) {
+            alert('Please enter at least one email address.');
+            return;
+        }
+
+        const btn = document.getElementById('sendEmailBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+
+        const filename = document.getElementById('recipe_filename_hidden').value;
+
+        fetch(`/api/recipe/${filename}/share-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ emails: emails })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('Recipe shared successfully via email!');
+                    closeShareModal();
+                } else {
+                    alert('Error sharing recipe: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Failed to send email.');
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+            });
+    }
+
+    function generateShareLink() {
+        const btn = document.getElementById('generateLinkBtn');
+        const resultDiv = document.getElementById('shareLinkResult');
+        const errorDiv = document.getElementById('shareLinkError');
+        const urlInput = document.getElementById('shareLinkUrl');
+        const icon = document.getElementById('shareLinkStatusIcon');
+
+        if (errorDiv) {
+            errorDiv.style.display = 'none';
+            errorDiv.textContent = '';
+        }
+
+        btn.disabled = true;
+        const originalHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
+
+        const recipeFilename = document.getElementById('recipe_filename_hidden') ? document.getElementById('recipe_filename_hidden').value : '{{ filename }}';
+
+        fetch('/api/recipe/' + encodeURIComponent(recipeFilename) + '/share-link', {
+            method: 'POST'
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success' && data.url) {
+                    urlInput.value = data.url;
+                    resultDiv.style.display = 'block';
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-redo"></i> Regenerate Link';
+                    setShareLinkValidityIcon(true);
+                } else {
+                    const msg = data.message || 'Failed to generate link.';
+                    if (errorDiv) {
+                        errorDiv.textContent = msg;
+                        errorDiv.style.display = 'block';
+                    } else {
+                        alert(msg);
+                    }
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                if (errorDiv) {
+                    errorDiv.textContent = 'An error occurred while generating the link.';
+                    errorDiv.style.display = 'block';
+                } else {
+                    alert('An error occurred while generating the link.');
+                }
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            });
+    }
+
+    function copyShareLink() {
+        const urlInput = document.getElementById('shareLinkUrl');
+        if (!urlInput || !urlInput.value) return;
+
+        const copyBtn = document.getElementById('copyLinkBtn');
+        const originalHtml = copyBtn.innerHTML;
+
+        function showFeedback() {
+            copyBtn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+            setTimeout(() => {
+                copyBtn.innerHTML = originalHtml;
+            }, 2000);
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(urlInput.value)
+                .then(showFeedback)
+                .catch(err => {
+                    console.error('Clipboard write failed:', err);
+                    fallbackCopy();
+                });
+        } else {
+            fallbackCopy();
+        }
+
+        function fallbackCopy() {
+            urlInput.select();
+            urlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showFeedback();
+            } catch (e) {
+                console.error('Fallback copy failed:', e);
+            }
+        }
+    }
+
+    // --- AI JS INTEGRATION ---
+    let aiSelectedText = '';
+    const recipeFilename = document.getElementById('recipe_filename_hidden').value;
+    const CHAT_STORAGE_KEY = `ai_chat_history_${recipeFilename}`;
+
+    function toggleChat() {
+        const modal = document.getElementById('aiChatModal');
+        modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+        if (modal.style.display === 'flex') {
+            document.getElementById('chat-input').focus();
+            loadChatHistory();
+        }
+    }
+    function loadChatHistory() {
+        const container = document.getElementById('chat-messages');
+        const history = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]');
+        if (history.length > 0) {
+            container.innerHTML = '';
+            history.forEach(m => addMessageToUI(m.role, m.content));
+            container.scrollTop = container.scrollHeight;
+        }
+    }
+    function addMessageToUI(role, content) {
+        const container = document.getElementById('chat-messages');
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${role}`;
+        if (role === 'ai') {
+            msgDiv.innerHTML = content;
+        } else {
+            msgDiv.innerText = content;
+        }
+        container.appendChild(msgDiv);
+        container.scrollTop = container.scrollHeight;
+    }
+    function addMessage(role, content, raw_content = null) {
+        addMessageToUI(role, content);
+        if (role !== 'system') {
+            const history = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]');
+            history.push({role, content, raw_content});
+            localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history));
+        }
+    }
+    async function sendChat() {
+        const input = document.getElementById('chat-input');
+        const question = input.value.trim();
+        if (!question) return;
+        addMessage('user', question);
+        input.value = '';
+
+        const typing = document.getElementById('ai-typing');
+        if (typing) typing.style.display = 'block';
+        const container = document.getElementById('chat-messages');
+        container.scrollTop = container.scrollHeight;
+
+        const history = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]');
+        const apiHistory = history.map(m => ({
+            role: m.role === 'ai' ? 'assistant' : m.role,
+            content: m.raw_content || m.content
+        }));
+
+        try {
+            const res = await fetch('/api/ai/chat', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ filename: recipeFilename, question, history: apiHistory })
+            });
+            const data = await res.json();
+            if (typing) typing.style.display = 'none';
+
+            if (data.answer_html) addMessage('ai', data.answer_html, data.answer);
+            else if (data.answer) addMessage('ai', data.answer);
+            else addMessage('ai', 'Error processing request.');
+        } catch (e) {
+            if (typing) typing.style.display = 'none';
+            addMessage('ai', 'Connection error.');
+        }
+    }
+    function clearChat() {
+        if (confirm('Clear chat history for this recipe?')) {
+            localStorage.removeItem(CHAT_STORAGE_KEY);
+            const container = document.getElementById('chat-messages');
+            container.innerHTML = '<div class="message ai">Hi! I\'m your culinary assistant. Feel free to ask me anything about this recipe!</div>';
+        }
+    }
+    function closeAiRequestModal() { document.getElementById('aiRequestModal').style.display = 'none'; }
+    async function addAiDraft() {
+        const prompt = document.getElementById('ai-prompt').value.trim();
+        if (!prompt) return;
+        const btn = document.getElementById('submitAiBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+        await fetch('/api/ai/draft/add', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ filename: recipeFilename, prompt, section: aiSelectedText })
+        });
+        btn.disabled = false;
+        btn.innerText = 'Add to Draft';
+        document.getElementById('ai-prompt').value = '';
+        closeAiRequestModal();
+        refreshDraftBar();
+    }
+    async function refreshDraftBar() {
+        const res = await fetch(`/api/ai/drafts/${recipeFilename}`);
+        const drafts = await res.json();
+        const bar = document.getElementById('ai-draft-bar');
+        if (bar) {
+            bar.style.display = drafts.length > 0 ? 'flex' : 'none';
+            document.getElementById('draft-count-badge').innerText = drafts.length;
+        }
+
+        // Also check for completed jobs to show notification bar
+        const jobRes = await fetch(`/api/ai/latest-completed/${recipeFilename}`);
+        const jobData = await jobRes.json();
+        const notifyBar = document.getElementById('ai-notification-bar');
+        if (notifyBar) {
+            notifyBar.style.display = jobData.status === 'completed' ? 'flex' : 'none';
+            // If notification bar is shown, hide draft bar to avoid clutter
+            if (jobData.status === 'completed' && bar) bar.style.display = 'none';
+        }
+    }
+    async function submitAiReview() {
+        if (!confirm('Submit these changes for AI processing?')) return;
+        await fetch('/api/ai/review/submit', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ filename: recipeFilename })
+        });
+        refreshDraftBar();
+        alert('Your request has been queued! You will see a notification in the "AI Jobs" menu once it is ready.');
+    }
+    // --- END AI JS INTEGRATION ---
+
+    // --- Ingredient Highlighting & Context Menu ---
+    let selectedText = '';
+
+    document.addEventListener('mouseup', function(e) {
+        const selection = window.getSelection();
+        const text = selection.toString().trim();
+        const menu = document.getElementById('ingredient-context-menu');
+        const unmarkBtn = document.getElementById('unmark-btn');
+        const divider = document.querySelectorAll('.context-menu-divider');
+        const mainColumn = document.querySelector('.main-column');
+
+        if (text && text.length > 0 && mainColumn.contains(selection.anchorNode)) {
+            selectedText = text;
+            aiSelectedText = text; // Sync for AI
+            menu.style.display = 'block';
+            menu.style.left = e.pageX + 'px';
+            menu.style.top = e.pageY + 'px';
+
+            // Show/Hide ingredient-specific actions if text is short
+            const isShort = text.length < 50;
+            document.getElementById('mark-new-btn').style.display = isShort ? 'flex' : 'none';
+            document.getElementById('link-existing-btn').style.display = isShort ? 'flex' : 'none';
+
+            // Check if selected text is part of an existing highlight
+            const isHighlighted = selection.anchorNode.parentElement.classList.contains('ingredient-highlight') || 
+                                selection.focusNode.parentElement.classList.contains('ingredient-highlight');
+            
+            if (isHighlighted && isShort) {
+                unmarkBtn.style.display = 'flex';
+                divider.forEach(d => d.style.display = 'block');
+            } else {
+                unmarkBtn.style.display = 'none';
+                if (!isShort) divider.forEach(d => d.style.display = 'none');
+            }
+        } else {
+            if (!menu.contains(e.target)) {
+                menu.style.display = 'none';
+            }
+        }
+    });
+
+    document.getElementById('ai-change-btn').onclick = () => {
+        document.getElementById('ai-selected-text').innerText = aiSelectedText;
+        document.getElementById('aiRequestModal').style.display = 'flex';
+        document.getElementById('ingredient-context-menu').style.display = 'none';
+    };
+
+    document.getElementById('mark-new-btn').onclick = async () => {
+        const menu = document.getElementById('ingredient-context-menu');
+        menu.style.display = 'none';
+        await performMarking('new');
+    };
+
+    document.getElementById('link-existing-btn').onclick = () => {
+        const menu = document.getElementById('ingredient-context-menu');
+        menu.style.display = 'none';
+        openLinkModal();
+    };
+
+    document.getElementById('unmark-btn').onclick = async () => {
+        const menu = document.getElementById('ingredient-context-menu');
+        menu.style.display = 'none';
+        if (confirm(`Remove ingredient marker for "${selectedText}"?`)) {
+            await performMarking('unmark');
+        }
+    };
+
+    async function performMarking(action, target_id = null) {
+        let name = selectedText;
+        if (action === 'new') {
+            name = name.split(' ')
+                       .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                       .join(' ');
+        }
+        
+        try {
+            const response = await fetch('/api/mark_ingredient', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, action: action, target_id: target_id })
+            });
+            const data = await response.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('Error: ' + data.message);
+            }
+        } catch (e) {
+            console.error(e);
+            alert('An unexpected error occurred.');
+        }
+    }
+
+    let allIngredientsCached = [];
+    async function openLinkModal() {
+        document.getElementById('linking-text-display').innerText = selectedText;
+        document.getElementById('linkIngredientModal').style.display = 'flex';
+        
+        try {
+            const res = await fetch('/api/ingredients');
+            allIngredientsCached = await res.json();
+            renderIngredientList(allIngredientsCached);
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    function closeLinkModal() {
+        document.getElementById('linkIngredientModal').style.display = 'none';
+        document.getElementById('ingredient-search').value = '';
+    }
+
+    function renderIngredientList(ingredients) {
+        const container = document.getElementById('ingredient-list-container');
+        container.innerHTML = '';
+        ingredients.forEach(ing => {
+            const item = document.createElement('div');
+            item.className = 'context-menu-item';
+            item.style.padding = '12px 15px';
+            item.style.borderBottom = '1px solid #f8f9fa';
+            item.innerHTML = `
+                <div style="display:flex; align-items:center; gap:10px; width:100%;">
+                    ${ing.data.image_url ? `<img src="${ing.data.image_url}" style="width:24px; height:24px; border-radius:4px; object-fit:cover;">` : '<i class="fas fa-carrot text-muted"></i>'}
+                    <span>${ing.data.name}</span>
+                </div>
+            `;
+            item.onclick = () => performMarking('link', ing.id);
+            container.appendChild(item);
+        });
+    }
+
+    function filterIngredientList() {
+        const q = document.getElementById('ingredient-search').value.toLowerCase();
+        const filtered = allIngredientsCached.filter(ing => 
+            ing.data.name.toLowerCase().includes(q) || 
+            (ing.data.aliases && ing.data.aliases.some(a => a.toLowerCase().includes(q)))
+        );
+        renderIngredientList(filtered);
+    }
+
+    async function highlightIngredients() {
+        try {
+            const response = await fetch('/api/ingredients');
+            const ingredients = await response.json();
+            const mainColumn = document.querySelector('.main-column');
+            if (!mainColumn || ingredients.length === 0) return;
+
+            // Sort by length descending to match longest phrases first
+            ingredients.sort((a, b) => b.data.name.length - a.data.name.length);
+
+            function walk(node) {
+                if (node.nodeType === 3) { // Text node
+                    const text = node.nodeValue;
+                    if (!text.trim()) return;
+
+                    let matches = [];
+                    ingredients.forEach(ing => {
+                        const namesToMatch = [ing.data.name, ...(ing.data.aliases || [])];
+                        
+                        namesToMatch.forEach(name => {
+                            const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            const regex = new RegExp(`\\b(${escapedName})(s|es)?\\b`, 'gi');
+                            
+                            let match;
+                            while ((match = regex.exec(text)) !== null) {
+                                if (!matches.some(m => (match.index < m.end && regex.lastIndex > m.start))) {
+                                    matches.push({
+                                        start: match.index,
+                                        end: regex.lastIndex,
+                                        ing: ing,
+                                        matchText: match[0],
+                                        priority: name.length
+                                    });
+                                }
+                            }
+                        });
+                    });
+
+                    if (matches.length > 0) {
+                        matches.sort((a, b) => a.start - b.start || b.priority - a.priority);
+                        const fragment = document.createDocumentFragment();
+                        let lastIdx = 0;
+                        matches.forEach(m => {
+                            fragment.appendChild(document.createTextNode(text.substring(lastIdx, m.start)));
+                            
+                            const span = document.createElement('span');
+                            span.className = 'ingredient-highlight';
+                            span.innerHTML = `${m.matchText}
+                                <div class="ingredient-hover-card">
+                                    ${m.ing.data.image_url ? `<img src="${m.ing.data.image_url}">` : `<div style="width:100%; height:120px; background:#f8f9fa; border-radius:6px; display:flex; align-items:center; justify-content:center;"><i class="fas fa-carrot fa-2x text-muted"></i></div>`}
+                                    <strong style="font-size: 1.1em;">${m.ing.data.name}</strong>
+                                    <a href="/ingredients" style="font-size: 0.8em; color: var(--primary-color);">Manage Ingredients</a>
+                                </div>`;
+                            
+                            fragment.appendChild(span);
+                            lastIdx = m.end;
+                        });
+                        fragment.appendChild(document.createTextNode(text.substring(lastIdx)));
+                        node.parentNode.replaceChild(fragment, node);
+                    }
+                } else if (node.nodeType === 1) { // Element node
+                    const skipTags = ['SCRIPT', 'STYLE', 'A', 'BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'I', 'FORM'];
+                    if (!skipTags.includes(node.tagName) && !node.classList.contains('ingredient-highlight')) {
+                        Array.from(node.childNodes).forEach(walk);
+                    }
+                }
+            }
+            walk(mainColumn);
+        } catch (e) {
+            console.error('Failed to highlight ingredients:', e);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        highlightIngredients();
+        refreshDraftBar(); // AI refresh
+        
+        const titleEl = document.getElementById('recipe_title_hidden');
+        const filenameEl = document.getElementById('recipe_filename_hidden');
+        if (titleEl && filenameEl) {
+            const title = titleEl.value;
+            const filename = filenameEl.value;
+            const imageCover = document.querySelector('.recipe-cover img');
+            const imageUrl = imageCover ? imageCover.src : '';
+
+            if (window.addRecentRecipe) {
+                window.addRecentRecipe(title, filename, imageUrl);
+            }
+        }
+
+        // Handlers for Mobile Top & Bottom Menus
+        window.toggleRecipeMenu = function (e) {
+            if (e) e.stopPropagation();
+            const m = document.getElementById('recipeMobileMenu');
+            if (m) m.style.display = m.style.display === 'block' ? 'none' : 'block';
+        };
+
+        window.logToFridge = function () {
+            openLogModal();
+        };
+
+        // Close on outside click
+        window.addEventListener('click', (e) => {
+            const modals = ['aiRequestModal', 'aiChatModal', 'logCookedModal', 'snackLogModal', 'shareModal', 'deleteConfirmationModal', 'linkIngredientModal'];
+            modals.forEach(id => {
+                const m = document.getElementById(id);
+                if (m && e.target === m) {
+                    if (id === 'aiChatModal') toggleChat();
+                    else m.style.display = 'none';
+                }
+            });
+            const topMenu = document.getElementById('recipeMobileMenu');
+            if (topMenu && topMenu.style.display === 'block' && !e.target.closest('.nav-dropdown-trigger')) {
+                topMenu.style.display = 'none';
+            }
+        });
+    });
+</script>
+
+<!-- Recipe Comments Script -->
+<script>
+function formatRelativeTimeClient(isoString) {
+    if (!isoString) return '';
+    const now = new Date();
+    const ts = new Date(isoString);
+    const diffMs = now - ts;
+    const seconds = Math.floor(diffMs / 1000);
+
+    if (seconds < 60) return '(just now)';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `(${minutes} min ago)`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `(${hours} ${hours === 1 ? 'hour' : 'hours'} ago)`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `(${days} ${days === 1 ? 'day' : 'days'} ago)`;
+    const weeks = Math.floor(days / 7);
+    if (days < 30) return `(${weeks} ${weeks === 1 ? 'week' : 'weeks'} ago)`;
+    const months = Math.floor(days / 30);
+    if (days < 365) return `(${months} ${months === 1 ? 'month' : 'months'} ago)`;
+    const years = Math.floor(days / 365);
+    return `(${years} ${years === 1 ? 'year' : 'years'} ago)`;
+}
+
+function formatCommentTimeClient(isoString) {
+    if (!isoString) return '';
+    try {
+        const d = new Date(isoString);
+        return d.toLocaleString(undefined, {
+            month: 'short',
+            day: '2-digit',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit'
+        });
+    } catch (e) {
+        return isoString;
+    }
+}
+
+function renderCommentCard(comment) {
+    const card = document.createElement('div');
+    card.className = 'comment-card';
+    card.dataset.id = comment.id;
+    card.dataset.created = comment.created_ts || '';
+    card.dataset.updated = comment.updated_ts || '';
+
+    const pText = document.createElement('p');
+    pText.className = 'comment-text';
+    pText.textContent = comment.text || '';
+    card.appendChild(pText);
+
+    const meta = document.createElement('div');
+    meta.className = 'comment-meta';
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'comment-time';
+    const createdDisp = comment.created_display || formatCommentTimeClient(comment.created_ts);
+    const createdRel = comment.created_relative || formatRelativeTimeClient(comment.created_ts);
+    timeSpan.textContent = createdDisp + ' ';
+
+    const relSpan = document.createElement('span');
+    relSpan.className = 'comment-relative';
+    relSpan.dataset.ts = comment.created_ts || '';
+    relSpan.textContent = createdRel;
+    timeSpan.appendChild(relSpan);
+    meta.appendChild(timeSpan);
+
+    if (comment.updated_ts) {
+        const editedSpan = document.createElement('span');
+        editedSpan.className = 'comment-edited';
+        const updDisp = comment.updated_display || formatCommentTimeClient(comment.updated_ts);
+        const updRel = comment.updated_relative || formatRelativeTimeClient(comment.updated_ts);
+        editedSpan.textContent = ' · edited ' + updDisp + ' ';
+        const updRelSpan = document.createElement('span');
+        updRelSpan.className = 'comment-relative';
+        updRelSpan.dataset.ts = comment.updated_ts;
+        updRelSpan.textContent = updRel;
+        editedSpan.appendChild(updRelSpan);
+        meta.appendChild(editedSpan);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'comment-edit-btn';
+    editBtn.onclick = function() { startEditComment(this); };
+    editBtn.innerHTML = '<i class="fas fa-pen"></i> Edit';
+    meta.appendChild(editBtn);
+
+    card.appendChild(meta);
+
+    const editBox = document.createElement('div');
+    editBox.className = 'comment-edit-box';
+    editBox.hidden = true;
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'comment-edit-textarea';
+    textarea.rows = 2;
+    editBox.appendChild(textarea);
+
+    const actions = document.createElement('div');
+    actions.className = 'comment-edit-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-primary btn-sm';
+    saveBtn.onclick = function() { saveCommentEdit(this); };
+    saveBtn.innerHTML = '<i class="fas fa-check"></i> Save';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-sm';
+    cancelBtn.onclick = function() { cancelCommentEdit(this); };
+    cancelBtn.innerHTML = '<i class="fas fa-times"></i> Cancel';
+
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+    editBox.appendChild(actions);
+
+    card.appendChild(editBox);
+    return card;
+}
+
+function refreshCommentRelativeTimes() {
+    document.querySelectorAll('.comment-relative[data-ts]').forEach(el => {
+        el.textContent = formatRelativeTimeClient(el.dataset.ts);
+    });
+}
+
+async function submitNewComment(e) {
+    e.preventDefault();
+    const filenameEl = document.getElementById('recipe_filename_hidden');
+    const filename = filenameEl ? filenameEl.value : '';
+    const textarea = document.getElementById('comment-composer-textarea');
+    const text = textarea ? textarea.value.trim() : '';
+
+    if (!text) {
+        if (window.showSnackbar) showSnackbar('Please enter a comment', 'error');
+        return;
+    }
+
+    const addBtn = document.querySelector('.comment-add-btn') || e.target.querySelector('button[type="submit"]');
+    if (addBtn) addBtn.disabled = true;
+
+    try {
+        const res = await fetch('/api/recipe-comments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename, text })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'ok') {
+            const list = document.getElementById('recipe-comments-list');
+            const emptyMsg = document.getElementById('recipe-comments-empty');
+            if (emptyMsg) emptyMsg.remove();
+
+            const card = renderCommentCard(data.comment);
+            list.insertBefore(card, list.firstChild);
+
+            const countBadge = document.getElementById('recipe-comments-count');
+            if (countBadge) {
+                const currentCount = parseInt(countBadge.textContent || '0', 10);
+                countBadge.textContent = (currentCount + 1).toString();
+            }
+
+            if (textarea) textarea.value = '';
+            if (window.showSnackbar) showSnackbar('Comment added', 'success');
+            refreshCommentRelativeTimes();
+        } else {
+            if (window.showSnackbar) showSnackbar(data.message || 'Failed to add comment', 'error');
+        }
+    } catch (err) {
+        if (window.showSnackbar) showSnackbar('Failed to add comment', 'error');
+    } finally {
+        if (addBtn) addBtn.disabled = false;
+    }
+}
+
+function startEditComment(btn) {
+    const card = btn.closest('.comment-card');
+    const textEl = card.querySelector('.comment-text');
+    const metaEl = card.querySelector('.comment-meta');
+    const editBox = card.querySelector('.comment-edit-box');
+    const textarea = editBox.querySelector('.comment-edit-textarea');
+
+    textarea.value = textEl.textContent;
+    textEl.style.display = 'none';
+    metaEl.style.display = 'none';
+    editBox.hidden = false;
+    textarea.focus();
+}
+
+async function saveCommentEdit(btn) {
+    const card = btn.closest('.comment-card');
+    const commentId = card.dataset.id;
+    const editBox = card.querySelector('.comment-edit-box');
+    const textarea = editBox.querySelector('.comment-edit-textarea');
+    const newText = textarea.value.trim();
+
+    if (!newText) {
+        if (window.showSnackbar) showSnackbar('Please enter a comment', 'error');
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/recipe-comments/${commentId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: newText })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'ok') {
+            const textEl = card.querySelector('.comment-text');
+            const metaEl = card.querySelector('.comment-meta');
+
+            textEl.textContent = data.comment.text;
+            card.dataset.updated = data.comment.updated_ts || '';
+
+            let editedSpan = metaEl.querySelector('.comment-edited');
+            if (!editedSpan) {
+                editedSpan = document.createElement('span');
+                editedSpan.className = 'comment-edited';
+                const editBtn = metaEl.querySelector('.comment-edit-btn');
+                metaEl.insertBefore(editedSpan, editBtn);
+            }
+
+            const updDisp = data.comment.updated_display || formatCommentTimeClient(data.comment.updated_ts);
+            const updRel = data.comment.updated_relative || formatRelativeTimeClient(data.comment.updated_ts);
+            editedSpan.textContent = ' · edited ' + updDisp + ' ';
+            const updRelSpan = document.createElement('span');
+            updRelSpan.className = 'comment-relative';
+            updRelSpan.dataset.ts = data.comment.updated_ts;
+            updRelSpan.textContent = updRel;
+            editedSpan.appendChild(updRelSpan);
+
+            textEl.style.display = '';
+            metaEl.style.display = '';
+            editBox.hidden = true;
+
+            if (window.showSnackbar) showSnackbar('Comment updated', 'success');
+            refreshCommentRelativeTimes();
+        } else {
+            if (window.showSnackbar) showSnackbar(data.message || 'Failed to update comment', 'error');
+        }
+    } catch (err) {
+        if (window.showSnackbar) showSnackbar('Failed to update comment', 'error');
+    }
+}
+
+function cancelCommentEdit(btn) {
+    const card = btn.closest('.comment-card');
+    const textEl = card.querySelector('.comment-text');
+    const metaEl = card.querySelector('.comment-meta');
+    const editBox = card.querySelector('.comment-edit-box');
+
+    textEl.style.display = '';
+    metaEl.style.display = '';
+    editBox.hidden = true;
+}
+
+refreshCommentRelativeTimes();
+setInterval(refreshCommentRelativeTimes, 60000);
+</script>
+
+
+
+
+{% endblock %}

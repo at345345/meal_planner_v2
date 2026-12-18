@@ -1,0 +1,676 @@
+{% extends "base.html" %}
+
+{% block title %}MCP Tools{% endblock %}
+
+{% block content %}
+<style>
+    .mcp-container {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 10px 0 40px 0;
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    .mcp-header {
+        margin-bottom: 24px;
+    }
+
+    .mcp-title {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--dark-text);
+    }
+
+    .mcp-subtitle {
+        color: var(--light-text);
+        font-size: 0.95rem;
+        margin: 0 0 16px 0;
+    }
+
+    .mcp-search-bar {
+        position: relative;
+        margin-bottom: 24px;
+    }
+
+    .mcp-search-input {
+        width: 100%;
+        padding: 12px 16px 12px 42px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background-color: var(--card-background);
+        color: var(--body-text);
+        font-size: 1rem;
+        box-sizing: border-box;
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .mcp-search-input:focus {
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.15);
+    }
+
+    .mcp-search-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--light-text);
+        font-size: 1rem;
+        pointer-events: none;
+    }
+
+    .mcp-tools-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .mcp-card {
+        background: var(--card-background);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .mcp-card-header {
+        padding: 16px 20px;
+        background: var(--card-background);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        user-select: none;
+        gap: 12px;
+    }
+
+    .mcp-card-header:hover {
+        background-color: var(--background-color);
+    }
+
+    .mcp-card-title-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        flex: 1;
+    }
+
+    .mcp-tool-name {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--primary-color);
+        margin: 0;
+        font-family: monospace;
+        word-break: break-word;
+    }
+
+    .mcp-tool-desc {
+        font-size: 0.88rem;
+        color: var(--light-text);
+        margin: 0;
+        line-height: 1.4;
+    }
+
+    .mcp-card-toggle-icon {
+        color: var(--light-text);
+        transition: transform 0.2s ease;
+        font-size: 0.9rem;
+        flex-shrink: 0;
+    }
+
+    .mcp-card.expanded .mcp-card-toggle-icon {
+        transform: rotate(180deg);
+    }
+
+    .mcp-card-body {
+        display: none;
+        padding: 20px;
+        border-top: 1px solid var(--border-color);
+        background: var(--card-background);
+    }
+
+    .mcp-card.expanded .mcp-card-body {
+        display: block;
+    }
+
+    .mcp-form-group {
+        margin-bottom: 16px;
+    }
+
+    .mcp-form-label {
+        display: block;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--dark-text);
+        margin-bottom: 6px;
+    }
+
+    .mcp-form-label .required-star {
+        color: var(--md-error, #d32f2f);
+        margin-left: 4px;
+    }
+
+    .mcp-form-label .field-type {
+        font-weight: normal;
+        color: var(--light-text);
+        font-size: 0.78rem;
+        margin-left: 6px;
+        font-family: monospace;
+    }
+
+    .mcp-form-control {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border-color);
+        background-color: var(--card-background);
+        color: var(--body-text);
+        font-size: 0.92rem;
+        box-sizing: border-box;
+    }
+
+    .mcp-form-control:focus {
+        border-color: var(--primary-color);
+        outline: none;
+    }
+
+    textarea.mcp-form-control {
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+        font-size: 0.85rem;
+        min-height: 80px;
+        resize: vertical;
+    }
+
+    .mcp-field-hint {
+        font-size: 0.78rem;
+        color: var(--light-text);
+        margin-top: 4px;
+    }
+
+    .mcp-checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-size: 0.92rem;
+        color: var(--dark-text);
+    }
+
+    .mcp-json-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 4px;
+        align-items: center;
+    }
+
+    .mcp-btn-sm {
+        padding: 4px 8px;
+        font-size: 0.75rem;
+        border-radius: 4px;
+    }
+
+    .mcp-json-status {
+        font-size: 0.78rem;
+        font-weight: 500;
+    }
+
+    .mcp-json-status.valid {
+        color: #2e7d32;
+    }
+
+    .mcp-json-status.invalid {
+        color: #c62828;
+    }
+
+    .mcp-actions-bar {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 20px;
+    }
+
+    .mcp-run-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 20px;
+        font-weight: 600;
+    }
+
+    .mcp-result-wrapper {
+        margin-top: 20px;
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid var(--border-color);
+    }
+
+    .mcp-result-header {
+        background: var(--background-color);
+        padding: 10px 14px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--dark-text);
+    }
+
+    .mcp-result-pre {
+        margin: 0;
+        padding: 14px;
+        background-color: #1e1e1e;
+        color: #d4d4d4;
+        font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+        font-size: 0.82rem;
+        line-height: 1.45;
+        overflow-x: auto;
+        max-height: 400px;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+
+    .mcp-error-banner {
+        background-color: rgba(211, 47, 47, 0.1);
+        border: 1px solid var(--md-error, #d32f2f);
+        color: var(--md-error, #d32f2f);
+        padding: 12px 16px;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        margin-top: 16px;
+        word-break: break-word;
+    }
+
+    .mcp-empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--light-text);
+        background: var(--card-background);
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+    }
+
+    .mcp-loading-spinner {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgba(255,255,255,0.3);
+        border-radius: 50%;
+        border-top-color: #fff;
+        animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+</style>
+
+<div class="mcp-container">
+    <div class="mcp-header">
+        <h1 class="mcp-title">🛠️ MCP Tools Playground</h1>
+        <p class="mcp-subtitle">Test and execute registered Model Context Protocol (MCP) server tools directly from the UI.</p>
+    </div>
+
+    <div class="mcp-search-bar">
+        <i class="fas fa-search mcp-search-icon"></i>
+        <input type="text" id="mcp-search-input" class="mcp-search-input" placeholder="Search tools by name or description..." oninput="filterTools()">
+    </div>
+
+    <div id="mcp-tools-list" class="mcp-tools-list">
+        <div class="mcp-empty-state">
+            <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 8px;"></i>
+            <p>Loading MCP tools...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let allTools = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadTools();
+    });
+
+    async function loadTools() {
+        const container = document.getElementById('mcp-tools-list');
+        try {
+            const response = await fetch('/api/mcp/tools');
+            const data = await response.json();
+            if (data.tools) {
+                allTools = data.tools;
+                renderTools(allTools);
+            } else {
+                container.innerHTML = `<div class="mcp-empty-state"><p class="danger">Failed to load tools: ${data.error || 'Unknown error'}</p></div>`;
+            }
+        } catch (err) {
+            container.innerHTML = `<div class="mcp-empty-state"><p class="danger">Error connecting to backend: ${err.message}</p></div>`;
+        }
+    }
+
+    function filterTools() {
+        const query = document.getElementById('mcp-search-input').value.toLowerCase().trim();
+        if (!query) {
+            renderTools(allTools);
+            return;
+        }
+        const filtered = allTools.filter(tool => {
+            const nameMatch = tool.name && tool.name.toLowerCase().includes(query);
+            const descMatch = tool.description && tool.description.toLowerCase().includes(query);
+            return nameMatch || descMatch;
+        });
+        renderTools(filtered);
+    }
+
+    function toggleCard(cardElement) {
+        cardElement.classList.toggle('expanded');
+    }
+
+    function renderTools(tools) {
+        const container = document.getElementById('mcp-tools-list');
+        if (!tools || tools.length === 0) {
+            container.innerHTML = `
+                <div class="mcp-empty-state">
+                    <i class="fas fa-tools" style="font-size: 2rem; margin-bottom: 8px; opacity: 0.5;"></i>
+                    <p>No matching MCP tools found.</p>
+                </div>`;
+            return;
+        }
+
+        container.innerHTML = tools.map(tool => renderToolCard(tool)).join('');
+    }
+
+    function renderToolCard(tool) {
+        const schema = tool.inputSchema || {};
+        const properties = schema.properties || {};
+        const requiredFields = schema.required || [];
+
+        const hasProps = Object.keys(properties).length > 0;
+
+        let fieldsHTML = '';
+        if (hasProps) {
+            fieldsHTML = Object.entries(properties).map(([propName, propDef]) => {
+                return renderFormField(propName, propDef, requiredFields.includes(propName));
+            }).join('');
+        } else {
+            fieldsHTML = '<p class="mcp-field-hint">This tool takes no arguments.</p>';
+        }
+
+        return `
+            <div class="mcp-card" id="card-${tool.name}">
+                <div class="mcp-card-header" onclick="toggleCard(this.parentElement)">
+                    <div class="mcp-card-title-group">
+                        <h3 class="mcp-tool-name">${escapeHTML(tool.name)}</h3>
+                        <p class="mcp-tool-desc">${escapeHTML(tool.description || 'No description provided.')}</p>
+                    </div>
+                    <i class="fas fa-chevron-down mcp-card-toggle-icon"></i>
+                </div>
+                <div class="mcp-card-body">
+                    <form onsubmit="runTool(event, '${escapeHTML(tool.name)}')" id="form-${tool.name}">
+                        ${fieldsHTML}
+                        <div class="mcp-actions-bar">
+                            <button type="submit" class="btn btn-primary mcp-run-btn" id="btn-run-${tool.name}">
+                                <i class="fas fa-play"></i> <span>Run Tool</span>
+                            </button>
+                        </div>
+                    </form>
+                    <div id="result-${tool.name}"></div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderFormField(propName, propDef, isRequired) {
+        const type = propDef.type || 'string';
+        const title = propDef.title || propName;
+        const defaultValue = propDef.default !== undefined ? propDef.default : '';
+        const requiredStar = isRequired ? '<span class="required-star">*</span>' : '';
+        const typeBadge = `<span class="field-type">${type}</span>`;
+
+        let inputElement = '';
+
+        if (propDef.enum && Array.isArray(propDef.enum)) {
+            const options = propDef.enum.map(val => {
+                const selected = val === defaultValue ? 'selected' : '';
+                return `<option value="${escapeHTML(val)}" ${selected}>${escapeHTML(val)}</option>`;
+            }).join('');
+            inputElement = `
+                <select name="${propName}" data-type="string" class="mcp-form-control">
+                    ${!isRequired ? '<option value="">-- Optional --</option>' : ''}
+                    ${options}
+                </select>`;
+        } else if (type === 'boolean') {
+            const checked = defaultValue === true ? 'checked' : '';
+            return `
+                <div class="mcp-form-group">
+                    <label class="mcp-checkbox-label">
+                        <input type="checkbox" name="${propName}" data-type="boolean" ${checked}>
+                        <strong>${escapeHTML(title)}</strong> ${requiredStar} ${typeBadge}
+                    </label>
+                    ${defaultValue !== '' ? `<div class="mcp-field-hint">Default: ${defaultValue}</div>` : ''}
+                </div>`;
+        } else if (type === 'integer' || type === 'number') {
+            inputElement = `
+                <input type="number" step="${type === 'integer' ? '1' : 'any'}" name="${propName}" data-type="${type}" 
+                       class="mcp-form-control" placeholder="Default: ${defaultValue !== null ? defaultValue : ''}" 
+                       value="${defaultValue !== null && defaultValue !== undefined ? defaultValue : ''}" 
+                       ${isRequired ? 'required' : ''}>`;
+        } else if (type === 'array') {
+            const isObjectArray = propDef.items && propDef.items.type === 'object';
+            if (isObjectArray) {
+                const placeholder = '[\n  { "key": "value" }\n]';
+                inputElement = `
+                    <textarea name="${propName}" data-type="array-json" class="mcp-form-control" 
+                              placeholder="${placeholder}">${defaultValue ? JSON.stringify(defaultValue, null, 2) : ''}</textarea>
+                    <div class="mcp-json-actions">
+                        <button type="button" class="btn btn-outline-secondary mcp-btn-sm" onclick="validateFieldJSON(this)">Validate JSON</button>
+                        <span class="mcp-json-status"></span>
+                    </div>
+                    <div class="mcp-field-hint">Enter JSON array of objects.</div>`;
+            } else {
+                const valStr = Array.isArray(defaultValue) ? defaultValue.join(', ') : '';
+                inputElement = `
+                    <input type="text" name="${propName}" data-type="array-csv" class="mcp-form-control" 
+                           placeholder="item1, item2, item3" value="${escapeHTML(valStr)}">
+                    <div class="mcp-field-hint">Enter comma-separated values (e.g. item1, item2).</div>`;
+            }
+        } else if (type === 'object') {
+            const placeholder = '{\n  "key": "value"\n}';
+            inputElement = `
+                <textarea name="${propName}" data-type="object-json" class="mcp-form-control" 
+                          placeholder="${placeholder}">${defaultValue ? JSON.stringify(defaultValue, null, 2) : ''}</textarea>
+                <div class="mcp-json-actions">
+                    <button type="button" class="btn btn-outline-secondary mcp-btn-sm" onclick="validateFieldJSON(this)">Validate JSON</button>
+                    <span class="mcp-json-status"></span>
+                </div>
+                <div class="mcp-field-hint">Enter valid JSON object.</div>`;
+        } else {
+            // String default
+            inputElement = `
+                <input type="text" name="${propName}" data-type="string" class="mcp-form-control" 
+                       placeholder="Default: ${defaultValue !== null ? defaultValue : ''}" 
+                       value="${defaultValue !== null && defaultValue !== undefined ? defaultValue : ''}" 
+                       ${isRequired ? 'required' : ''}>`;
+        }
+
+        return `
+            <div class="mcp-form-group">
+                <label class="mcp-form-label">
+                    ${escapeHTML(title)} ${requiredStar} ${typeBadge}
+                </label>
+                ${inputElement}
+            </div>`;
+    }
+
+    function validateFieldJSON(btn) {
+        const group = btn.closest('.mcp-form-group');
+        const textarea = group.querySelector('textarea');
+        const statusEl = group.querySelector('.mcp-json-status');
+        const val = textarea.value.trim();
+
+        if (!val) {
+            statusEl.textContent = 'Empty (optional)';
+            statusEl.className = 'mcp-json-status';
+            return true;
+        }
+
+        try {
+            JSON.parse(val);
+            statusEl.textContent = 'Valid JSON ✓';
+            statusEl.className = 'mcp-json-status valid';
+            return true;
+        } catch (e) {
+            statusEl.textContent = 'Invalid JSON: ' + e.message;
+            statusEl.className = 'mcp-json-status invalid';
+            return false;
+        }
+    }
+
+    async function runTool(event, toolName) {
+        event.preventDefault();
+        const form = document.getElementById(`form-${toolName}`);
+        const runBtn = document.getElementById(`btn-run-${toolName}`);
+        const resultContainer = document.getElementById(`result-${toolName}`);
+
+        const argumentsObj = {};
+        let hasValidationError = false;
+
+        const inputs = form.querySelectorAll('[name]');
+        inputs.forEach(input => {
+            const name = input.name;
+            const dataType = input.getAttribute('data-type');
+            
+            if (dataType === 'boolean') {
+                argumentsObj[name] = input.checked;
+            } else if (dataType === 'integer') {
+                if (input.value !== '') {
+                    argumentsObj[name] = parseInt(input.value, 10);
+                }
+            } else if (dataType === 'number') {
+                if (input.value !== '') {
+                    argumentsObj[name] = parseFloat(input.value);
+                }
+            } else if (dataType === 'array-csv') {
+                if (input.value.trim() !== '') {
+                    argumentsObj[name] = input.value.split(',').map(s => s.trim()).filter(s => s.length > 0);
+                }
+            } else if (dataType === 'array-json') {
+                const val = input.value.trim();
+                if (val !== '') {
+                    try {
+                        argumentsObj[name] = JSON.parse(val);
+                    } catch (e) {
+                        hasValidationError = true;
+                        alert(`Invalid JSON in field '${name}': ${e.message}`);
+                    }
+                }
+            } else if (dataType === 'object-json') {
+                const val = input.value.trim();
+                if (val !== '') {
+                    try {
+                        argumentsObj[name] = JSON.parse(val);
+                    } catch (e) {
+                        hasValidationError = true;
+                        alert(`Invalid JSON in field '${name}': ${e.message}`);
+                    }
+                }
+            } else {
+                // String / Enum
+                if (input.value !== '') {
+                    argumentsObj[name] = input.value;
+                }
+            }
+        });
+
+        if (hasValidationError) return;
+
+        // UI loading state
+        const originalBtnHTML = runBtn.innerHTML;
+        runBtn.disabled = true;
+        runBtn.innerHTML = `<span class="mcp-loading-spinner"></span> <span>Executing...</span>`;
+        resultContainer.innerHTML = '';
+
+        try {
+            const response = await fetch('/api/mcp/tools/call', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: toolName,
+                    arguments: argumentsObj
+                })
+            });
+
+            const data = await response.json();
+
+            if (data.ok) {
+                let displayOutput = '';
+                if (data.structured) {
+                    displayOutput = JSON.stringify(data.structured, null, 2);
+                } else if (data.content && data.content.length > 0) {
+                    if (data.content.length === 1) {
+                        const raw = data.content[0];
+                        try {
+                            const parsed = JSON.parse(raw);
+                            displayOutput = JSON.stringify(parsed, null, 2);
+                        } catch (e) {
+                            displayOutput = raw;
+                        }
+                    } else {
+                        displayOutput = data.content.map(item => {
+                            try {
+                                return JSON.stringify(JSON.parse(item), null, 2);
+                            } catch (e) {
+                                return item;
+                            }
+                        }).join('\n\n--- Content Block ---\n\n');
+                    }
+                } else {
+                    displayOutput = 'Tool executed successfully (no content returned).';
+                }
+
+                resultContainer.innerHTML = `
+                    <div class="mcp-result-wrapper">
+                        <div class="mcp-result-header">
+                            <span>Result (200 OK)</span>
+                            <button type="button" class="btn btn-outline-secondary mcp-btn-sm" onclick="navigator.clipboard.writeText(this.closest('.mcp-result-wrapper').querySelector('.mcp-result-pre').textContent)">Copy</button>
+                        </div>
+                        <pre class="mcp-result-pre">${escapeHTML(displayOutput)}</pre>
+                    </div>
+                `;
+            } else {
+                resultContainer.innerHTML = `
+                    <div class="mcp-error-banner">
+                        <strong><i class="fas fa-exclamation-triangle"></i> Tool Execution Error:</strong><br>
+                        ${escapeHTML(data.error || 'Unknown error occurred')}
+                    </div>
+                `;
+            }
+        } catch (err) {
+            resultContainer.innerHTML = `
+                <div class="mcp-error-banner">
+                    <strong><i class="fas fa-exclamation-triangle"></i> Network/Server Error:</strong><br>
+                    ${escapeHTML(err.message)}
+                </div>
+            `;
+        } finally {
+            runBtn.disabled = false;
+            runBtn.innerHTML = originalBtnHTML;
+        }
+    }
+
+    function escapeHTML(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+</script>
+{% endblock %}

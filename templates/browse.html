@@ -1,0 +1,853 @@
+{% extends "base.html" %}
+
+{% block title %}Browse Recipes{% endblock %}
+
+{% block content %}
+
+
+<div class="browse-header">
+    <h1>Browse All Recipes</h1>
+    <p>Find your next favorite meal!</p>
+</div>
+
+<div class="browse-outer" id="browse-outer">
+
+    <!-- Collapsible Labels Side Panel -->
+    <aside class="label-panel" id="label-panel">
+        <div class="label-panel-inner">
+            <div class="label-panel-header">
+                <h4><i class="fas fa-tags"></i> Labels</h4>
+                <button class="btn-close-panel" id="btn-close-panel" title="Close Labels">&times;</button>
+            </div>
+            <ul class="label-filter-list" id="label-filter-list">
+                {% for label in all_labels %}
+                <li>
+                    <label class="label-filter-item">
+                        <input type="checkbox" class="label-checkbox" value="{{ label | lower }}">
+                        {{ label }}
+                    </label>
+                </li>
+                {% endfor %}
+            </ul>
+            <button class="btn-clear-labels" id="btn-clear-labels">
+                <i class="fas fa-times"></i> Clear Labels
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="browse-main">
+
+        <!-- Toolbar Row: Labels toggle + search + filters -->
+        <div class="toolbar-row">
+            {% if all_labels %}
+            <button class="btn-toggle-labels" id="btn-toggle-labels" title="Filter by Labels">
+                <i class="fas fa-tags"></i> Labels
+                <span class="label-badge" id="label-count-badge" style="display:none;"></span>
+            </button>
+            {% endif %}
+
+            <div class="search-bar-container">
+                <input type="search" id="recipe-search-input" placeholder="Search recipes by name…"
+                    aria-label="Search recipes">
+            </div>
+
+            <div class="filter-dropdown">
+                <select id="difficulty-filter" aria-label="Filter by difficulty">
+                    <option value="all">All Difficulties</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                    <option value="chef">Chef Level</option>
+                </select>
+            </div>
+
+            <div class="filter-dropdown">
+                <select id="sort-select" aria-label="Sort recipes by last made">
+                    <option value="" {% if not active_sort %}selected{% endif %}>Default Order</option>
+                    <option value="last_made_asc" {% if active_sort == 'last_made_asc' %}selected{% endif %}>Least Recently Made</option>
+                    <option value="last_made_desc" {% if active_sort == 'last_made_desc' %}selected{% endif %}>Most Recently Made</option>
+                </select>
+            </div>
+
+            <button type="button" id="clear-filters-btn" class="btn-clear-filters" title="Clear All Filters">
+                <i class="fas fa-times"></i> Clear
+            </button>
+        </div>
+
+        <!-- Active label chips -->
+        <div class="active-label-chips" id="active-label-chips"></div>
+
+        {% set sort_args = {'sort': active_sort} if active_sort else {} %}
+        <!-- Category Filter Tabs -->
+        <div class="filter-bar">
+            <a href="{{ url_for('browse', **sort_args) }}" onclick="localStorage.removeItem('mealPlanner_categoryFilter');"
+                class="{{ 'active' if not active_filter else '' }}">
+                All {% if total_recipes is defined %}({{ total_recipes }}){% endif %}
+            </a>
+            {% for category, count in all_categories %}
+            <a href="{{ url_for('browse', filter=category, **sort_args) }}"
+                onclick="localStorage.setItem('mealPlanner_categoryFilter', '{{ category }}');"
+                class="{{ 'active' if active_filter == category else '' }}">
+                {{ category }} ({{ count }})
+            </a>
+            {% endfor %}
+        </div>
+
+        <!-- Add Recipe shortcut (context-aware) -->
+        <div style="text-align: right; margin-top: -14px; margin-bottom: 18px;">
+            <a href="{{ url_for('create_recipe') }}{% if active_filter %}?preset={{ active_filter }}{% endif %}"
+               class="btn btn-success btn-sm" style="border-radius:20px; font-size:0.88em;">
+                <i class="fas fa-plus"></i>
+                {% if active_filter %}Add {{ active_filter }} Recipe{% else %}Add Recipe{% endif %}
+            </a>
+        </div>
+
+        <!-- Recipe Grid -->
+        <div class="recipe-grid">
+            {% for recipe in recipes %}
+            <div class="recipe-card" data-title="{{ recipe.title | lower }}"
+                data-difficulty="{{ recipe.metadata.get('difficulty', '') | lower }}"
+                data-labels="{{ recipe.labels | map('lower') | join(',') }}" data-filename="{{ recipe.filename }}">
+
+                <input type="checkbox" class="recipe-select-checkbox" value="{{ recipe.filename }}"
+                    title="Select recipe">
+
+                <div class="recipe-kebab action-menu">
+                    <button type="button" class="menu-trigger" aria-label="Actions for {{ recipe.title }}"
+                        title="More options">
+                        <i class="fas fa-ellipsis-v"></i>
+                    </button>
+                    <div class="action-menu-content">
+                        <button type="button" class="btn" onclick="openAssignDayModal('{{ recipe.filename | replace("'", "\\'") }}', '{{ recipe.title | replace("'", "\\'") }}', '{{ recipe.filename.split(" - ")[0].lower() }}')">
+                            <i class="fas fa-calendar-plus"></i> Assign to Day…
+                        </button>
+                    </div>
+                </div>
+
+                <a href="{{ url_for('recipe_detail', filename=recipe.filename, year=current_year, week=current_week, category=recipe.filename.split(' - ')[0].lower()) }}">
+                    {% if recipe.image_url %}
+                    <img src="{{ recipe.card_image_url or recipe.image_url }}" alt="{{ recipe.title }}" loading="lazy" decoding="async">
+                    {% else %}
+                    <div class="recipe-card-noimage" style="height: 180px; background-color: var(--md-surface-container); display:flex; align-items:center; justify-content:center; color: var(--md-on-surface-variant);">
+                        No Image</div>
+                    {% endif %}
+                </a>
+
+                <div class="recipe-card-content">
+                    <div class="recipe-card-header">
+                        <a href="{{ url_for('recipe_detail', filename=recipe.filename, year=current_year, week=current_week, category=recipe.filename.split(' - ')[0].lower()) }}"
+                            class="recipe-title-link">
+                            <h3>{{ recipe.title }}</h3>
+                        </a>
+                        <div class="recipe-card-actions">
+                            <a href="{{ url_for('edit_recipe', filename=recipe.filename) }}" class="btn-edit"
+                                title="Edit Recipe">
+                                <i class="fas fa-pencil-alt"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    {% if planned_map and recipe.filename in planned_map %}
+                    {% set p = planned_map[recipe.filename] %}
+                    <span class="card-planned-badge" title="Last planned: {{ p.date_str }}">
+                        <i class="fas fa-history"></i>
+                        {% if p.days_since < 0 %}Planned for {{ p.display_date }}
+                        {% elif p.days_since == 0 %}Planned today
+                        {% elif p.days_since == 1 %}1 day ago
+                        {% else %}{{ p.days_since }} days ago{% endif %}
+                    </span>
+                    {% endif %}
+
+                    {% if recipe.labels %}
+                    <div class="recipe-labels-grid">
+                        {% for label in recipe.labels %}
+                        <span class="recipe-label-chip">{{ label }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {% if recipe.metadata.get('difficulty') %}
+                    {% set diff = recipe.metadata.get('difficulty') %}
+                    {% set diff_colors = {'Easy': 'var(--md-success-container)', 'Medium': 'var(--md-warning-container)', 'Hard': 'var(--md-warning-container)', 'Chef': 'var(--md-error-container)'} %}
+                    {% set diff_text = {'Easy': 'var(--md-on-success-container)', 'Medium': 'var(--md-on-warning-container)', 'Hard': 'var(--md-on-warning-container)', 'Chef': 'var(--md-on-error-container)'} %}
+                    <span class="card-difficulty-badge"
+                        style="background-color: {{ diff_colors.get(diff, '#f1f3f5') }}; color: {{ diff_text.get(diff, '#495057') }};">
+                        {{ diff }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            {% else %}
+            <p class="no-results">No recipes found in this category.</p>
+            {% endfor %}
+            <p id="no-results-message" class="no-results" style="display: none;">No recipes found matching your filters.</p>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Action Bar -->
+<div id="bulk-action-bar" class="bulk-action-bar">
+    <div class="bulk-action-content">
+        <span id="bulk-count" class="bulk-selected-count">0 Selected</span>
+        <div class="bulk-controls">
+            <select id="bulk-label-select" class="bulk-label-select">
+                <option value="">Select Label to Add...</option>
+                {% for label in all_labels %}
+                <option value="{{ label }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button id="bulk-apply-btn" class="btn-bulk-apply">Add</button>
+            <button id="bulk-remove-btn" class="btn-bulk-apply" style="background-color: var(--md-error); color: var(--md-on-error);">Remove</button>
+            <button id="bulk-clear-btn" class="btn-bulk-clear">Clear</button>
+        </div>
+    </div>
+</div>
+
+<!-- Assign to Day Modal -->
+<div id="assignDayModal" class="modal" onclick="if (event.target === this) closeAssignDayModal()">
+    <div class="modal-content" style="max-width: 560px;">
+        <span class="close-btn" onclick="closeAssignDayModal()">&times;</span>
+        <h2 id="assignDayTitle" style="margin-top: 0; margin-bottom: 4px;">Assign to a Day</h2>
+        <p id="assignDaySubtitle" style="color: var(--md-on-surface-variant); margin-top: 0; margin-bottom: 16px; font-size: 0.95em;"></p>
+        <div class="assign-week-nav">
+            <button type="button" id="assignWeekPrev" class="btn btn-tonal" title="Previous week">&larr;</button>
+            <div class="assign-week-label">
+                <span id="assignWeekLabel">Loading…</span>
+                <button type="button" id="assignWeekCurrent" class="btn btn-text btn-sm" style="display:none; font-size: 0.85em; padding: 2px 8px;">Go to Current Week</button>
+            </div>
+            <button type="button" id="assignWeekNext" class="btn btn-tonal" title="Next week">&rarr;</button>
+        </div>
+        <div id="assignDaysList" class="assign-days-list"></div>
+        <div id="assignDayConfirm" class="assign-confirm" style="display:none;">
+            <p id="assignConfirmText" style="margin: 0; font-size: 0.95em;"></p>
+            <div class="assign-confirm-actions">
+                <button type="button" id="assignConfirmReplace" class="btn btn-primary btn-sm"><i class="fas fa-sync-alt"></i> Replace</button>
+                <button type="button" id="assignConfirmSide" class="btn btn-tonal btn-sm"><i class="fas fa-plus"></i> Add as side dish</button>
+                <button type="button" id="assignConfirmCancel" class="btn btn-text btn-sm">Cancel</button>
+            </div>
+        </div>
+        <div id="assignStatus" class="assign-status" style="display:none;"></div>
+    </div>
+</div>
+
+<script>
+    const CURRENT_YEAR = {{ current_year }};
+    const CURRENT_WEEK = {{ current_week }};
+    const ASSIGN_URL = "{{ url_for('assign_recipe_to_day_api') }}";
+
+    let assignState = {
+        filename: null,
+        title: null,
+        category: null,
+        year: CURRENT_YEAR,
+        week: CURRENT_WEEK,
+        pendingDayIndex: null,
+        days: [],
+        weekInfo: null,
+        isFetching: false
+    };
+
+    function openAssignDayModal(filename, title, category) {
+        document.querySelectorAll('.action-menu-content.show').forEach(m => m.classList.remove('show'));
+        assignState.filename = filename;
+        assignState.title = title;
+        assignState.category = category;
+        assignState.year = CURRENT_YEAR;
+        assignState.week = CURRENT_WEEK;
+        assignState.pendingDayIndex = null;
+
+        const titleEl = document.getElementById('assignDayTitle');
+        const subTitleEl = document.getElementById('assignDaySubtitle');
+        if (titleEl) titleEl.textContent = 'Assign to a Day';
+        if (subTitleEl) {
+            const catFormatted = category ? (category.charAt(0).toUpperCase() + category.slice(1)) : '';
+            subTitleEl.textContent = `"${title}" (${catFormatted})`;
+        }
+
+        const confirmPanel = document.getElementById('assignDayConfirm');
+        if (confirmPanel) confirmPanel.style.display = 'none';
+        const statusEl = document.getElementById('assignStatus');
+        if (statusEl) statusEl.style.display = 'none';
+
+        const modal = document.getElementById('assignDayModal');
+        if (modal) modal.style.display = 'block';
+
+        loadAssignWeek(assignState.year, assignState.week);
+    }
+
+    function closeAssignDayModal() {
+        const modal = document.getElementById('assignDayModal');
+        if (modal) modal.style.display = 'none';
+        const confirmPanel = document.getElementById('assignDayConfirm');
+        if (confirmPanel) confirmPanel.style.display = 'none';
+        const statusEl = document.getElementById('assignStatus');
+        if (statusEl) statusEl.style.display = 'none';
+    }
+
+    async function loadAssignWeek(year, week) {
+        if (assignState.isFetching) return;
+        assignState.isFetching = true;
+
+        const daysList = document.getElementById('assignDaysList');
+        const labelEl = document.getElementById('assignWeekLabel');
+        const currentBtn = document.getElementById('assignWeekCurrent');
+        const confirmPanel = document.getElementById('assignDayConfirm');
+        const statusEl = document.getElementById('assignStatus');
+
+        if (confirmPanel) confirmPanel.style.display = 'none';
+        if (statusEl) statusEl.style.display = 'none';
+        if (daysList) daysList.innerHTML = '<p style="text-align:center; color: var(--md-on-surface-variant); padding: 20px 0;">Loading plan details…</p>';
+        if (labelEl) labelEl.textContent = 'Loading…';
+
+        try {
+            const response = await fetch(`/api/plan/week/${year}/${week}/${encodeURIComponent(assignState.category)}`);
+            const data = await response.json();
+            if (!response.ok || data.status !== 'success') {
+                if (daysList) daysList.innerHTML = `<p style="text-align:center; color: var(--md-error); padding: 10px 0;">Failed to load plan (${data.message || 'Error'})</p>`;
+                return;
+            }
+
+            assignState.year = data.week.year;
+            assignState.week = data.week.week;
+            assignState.weekInfo = data.week;
+            assignState.days = data.days;
+
+            if (labelEl) labelEl.textContent = data.week.display_str;
+            if (currentBtn) currentBtn.style.display = data.week.is_current ? 'none' : 'inline-block';
+
+            renderAssignDays();
+        } catch (err) {
+            console.error('Error fetching plan week:', err);
+            if (daysList) daysList.innerHTML = '<p style="text-align:center; color: var(--md-error); padding: 10px 0;">Error loading plan details.</p>';
+        } finally {
+            assignState.isFetching = false;
+        }
+    }
+
+    function renderAssignDays() {
+        const daysList = document.getElementById('assignDaysList');
+        if (!daysList) return;
+        daysList.innerHTML = '';
+
+        assignState.days.forEach(day => {
+            const rowBtn = document.createElement('button');
+            rowBtn.type = 'button';
+            rowBtn.className = `assign-day-row ${day.is_today ? 'today' : ''}`;
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'assign-day-name';
+            nameSpan.textContent = day.day_name;
+            const dateSmall = document.createElement('small');
+            dateSmall.textContent = day.date;
+            nameSpan.appendChild(dateSmall);
+            rowBtn.appendChild(nameSpan);
+
+            if (day.recipe && day.recipe.title) {
+                const recipeSpan = document.createElement('span');
+                recipeSpan.className = 'assign-day-recipe';
+
+                if (day.locked) {
+                    const lockIcon = document.createElement('i');
+                    lockIcon.className = 'fas fa-lock';
+                    lockIcon.style.fontSize = '0.85em';
+                    recipeSpan.appendChild(lockIcon);
+                }
+                if (day.has_leftover) {
+                    const leftoverIcon = document.createElement('i');
+                    leftoverIcon.className = 'fas fa-utensils';
+                    leftoverIcon.style.fontSize = '0.85em';
+                    recipeSpan.appendChild(leftoverIcon);
+                }
+
+                const titleText = document.createTextNode(day.recipe.title);
+                recipeSpan.appendChild(titleText);
+                rowBtn.appendChild(recipeSpan);
+            } else {
+                const emptySpan = document.createElement('span');
+                emptySpan.className = 'assign-day-empty';
+                emptySpan.textContent = 'No meal planned';
+                rowBtn.appendChild(emptySpan);
+            }
+
+            rowBtn.addEventListener('click', () => handleDayClick(day));
+            daysList.appendChild(rowBtn);
+        });
+    }
+
+    function handleDayClick(day) {
+        const statusEl = document.getElementById('assignStatus');
+        if (statusEl) statusEl.style.display = 'none';
+
+        if (!day.recipe || !day.recipe.title) {
+            doAssign(day.day_index, 'replace');
+        } else {
+            assignState.pendingDayIndex = day.day_index;
+            const confirmPanel = document.getElementById('assignDayConfirm');
+            const confirmText = document.getElementById('assignConfirmText');
+            if (confirmText) {
+                let msg = `This day already has "${day.recipe.title}".`;
+                if (day.locked) {
+                    msg += ' This day is locked — replacing will overwrite it.';
+                }
+                confirmText.textContent = msg;
+            }
+            if (confirmPanel) confirmPanel.style.display = 'block';
+        }
+    }
+
+    async function doAssign(dayIndex, mode) {
+        if (assignState.isFetching) return;
+        assignState.isFetching = true;
+
+        const confirmPanel = document.getElementById('assignDayConfirm');
+        const statusEl = document.getElementById('assignStatus');
+        if (confirmPanel) confirmPanel.style.display = 'none';
+
+        const payload = {
+            year: assignState.year,
+            week: assignState.week,
+            category: assignState.category,
+            day_index: dayIndex,
+            filename: assignState.filename,
+            mode: mode
+        };
+
+        try {
+            const res = await fetch(ASSIGN_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            assignState.isFetching = false;
+
+            if (res.ok && data.status === 'success') {
+                const dayObj = assignState.days.find(d => d.day_index === dayIndex);
+                const dayName = dayObj ? dayObj.day_name : 'day';
+                const dayDate = dayObj ? dayObj.date : '';
+                const msg = (mode === 'side_dish')
+                    ? `✓ Added as side dish to ${dayName}`
+                    : `✓ Assigned to ${dayName}, ${dayDate}`;
+
+                if (statusEl) {
+                    statusEl.className = 'assign-status success';
+                    statusEl.textContent = msg;
+                    statusEl.style.display = 'block';
+                }
+                await loadAssignWeek(assignState.year, assignState.week);
+            } else {
+                if (statusEl) {
+                    statusEl.className = 'assign-status error';
+                    statusEl.textContent = `Error: ${data.message || 'Failed to assign recipe'}`;
+                    statusEl.style.display = 'block';
+                }
+            }
+        } catch (err) {
+            console.error('Error assigning recipe:', err);
+            assignState.isFetching = false;
+            if (statusEl) {
+                statusEl.className = 'assign-status error';
+                statusEl.textContent = 'Error: Failed to connect to server';
+                statusEl.style.display = 'block';
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const searchInput = document.getElementById('recipe-search-input');
+        const difficultySelect = document.getElementById('difficulty-filter');
+        const sortSelect = document.getElementById('sort-select');
+        const clearFiltersBtn = document.getElementById('clear-filters-btn');
+        const recipeCards = document.querySelectorAll('.recipe-card');
+        const noResultsMessage = document.getElementById('no-results-message');
+        const labelCheckboxes = document.querySelectorAll('.label-checkbox');
+        const labelPanel = document.getElementById('label-panel');
+
+        // Kebab menu outside click and click handler
+        document.addEventListener('click', (e) => {
+            const trigger = e.target.closest('.menu-trigger');
+            if (trigger && trigger.closest('.recipe-kebab')) {
+                e.stopPropagation();
+                const actionMenu = trigger.closest('.action-menu');
+                const menuContent = actionMenu ? actionMenu.querySelector('.action-menu-content') : null;
+
+                document.querySelectorAll('.recipe-kebab .action-menu-content.show').forEach(menu => {
+                    if (menu !== menuContent) {
+                        menu.classList.remove('show');
+                    }
+                });
+
+                if (menuContent) {
+                    menuContent.classList.toggle('show');
+                }
+                return;
+            }
+
+            const insideMenuContent = e.target.closest('.action-menu-content');
+            if (insideMenuContent) {
+                insideMenuContent.classList.remove('show');
+                return;
+            }
+
+            document.querySelectorAll('.recipe-kebab .action-menu-content.show').forEach(menu => {
+                menu.classList.remove('show');
+            });
+        });
+
+        // Modal event bindings
+        const btnPrev = document.getElementById('assignWeekPrev');
+        const btnNext = document.getElementById('assignWeekNext');
+        const btnCurrent = document.getElementById('assignWeekCurrent');
+        const btnConfirmReplace = document.getElementById('assignConfirmReplace');
+        const btnConfirmSide = document.getElementById('assignConfirmSide');
+        const btnConfirmCancel = document.getElementById('assignConfirmCancel');
+
+        if (btnPrev) {
+            btnPrev.addEventListener('click', () => {
+                if (assignState.weekInfo && assignState.weekInfo.prev_week) {
+                    loadAssignWeek(assignState.weekInfo.prev_week.year, assignState.weekInfo.prev_week.week);
+                }
+            });
+        }
+        if (btnNext) {
+            btnNext.addEventListener('click', () => {
+                if (assignState.weekInfo && assignState.weekInfo.next_week) {
+                    loadAssignWeek(assignState.weekInfo.next_week.year, assignState.weekInfo.next_week.week);
+                }
+            });
+        }
+        if (btnCurrent) {
+            btnCurrent.addEventListener('click', () => {
+                loadAssignWeek(CURRENT_YEAR, CURRENT_WEEK);
+            });
+        }
+        if (btnConfirmReplace) {
+            btnConfirmReplace.addEventListener('click', () => {
+                if (assignState.pendingDayIndex !== null) {
+                    doAssign(assignState.pendingDayIndex, 'replace');
+                }
+            });
+        }
+        if (btnConfirmSide) {
+            btnConfirmSide.addEventListener('click', () => {
+                if (assignState.pendingDayIndex !== null) {
+                    doAssign(assignState.pendingDayIndex, 'side_dish');
+                }
+            });
+        }
+        if (btnConfirmCancel) {
+            btnConfirmCancel.addEventListener('click', () => {
+                const confirmPanel = document.getElementById('assignDayConfirm');
+                if (confirmPanel) confirmPanel.style.display = 'none';
+                assignState.pendingDayIndex = null;
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeAssignDayModal();
+            }
+        });
+        const btnToggleLabels = document.getElementById('btn-toggle-labels');
+        const btnClosePanel = document.getElementById('btn-close-panel');
+        const btnClearLabels = document.getElementById('btn-clear-labels');
+        const labelCountBadge = document.getElementById('label-count-badge');
+        const activeLabelChipsContainer = document.getElementById('active-label-chips');
+
+        // Bulk Selection Elements
+        const recipeSelectCheckboxes = document.querySelectorAll('.recipe-select-checkbox');
+        const bulkActionBar = document.getElementById('bulk-action-bar');
+        const bulkCountSpan = document.getElementById('bulk-count');
+        const bulkLabelSelect = document.getElementById('bulk-label-select');
+        const bulkApplyBtn = document.getElementById('bulk-apply-btn');
+        const bulkRemoveBtn = document.getElementById('bulk-remove-btn');
+        const bulkClearBtn = document.getElementById('bulk-clear-btn');
+
+        const KEY_SELECTED_RECIPES = 'mealPlanner_selectedRecipes';
+        const KEY_DIFFICULTY = 'mealPlanner_difficultyFilter';
+        const KEY_SEARCH = 'mealPlanner_searchQuery';
+        const KEY_CATEGORY = 'mealPlanner_categoryFilter';
+        const KEY_LABELS = 'mealPlanner_labelsFilter';
+        const KEY_PANEL_OPEN = 'mealPlanner_labelPanelOpen';
+        const KEY_SORT = 'mealPlanner_sort';
+
+        // --- Panel toggle ---
+        function openPanel() {
+            labelPanel.classList.add('open');
+            if (btnToggleLabels) btnToggleLabels.classList.add('active');
+            sessionStorage.setItem(KEY_PANEL_OPEN, '1');
+        }
+
+        function closePanel() {
+            labelPanel.classList.remove('open');
+            if (btnToggleLabels) btnToggleLabels.classList.remove('active');
+            sessionStorage.removeItem(KEY_PANEL_OPEN);
+        }
+
+        if (btnToggleLabels) {
+            btnToggleLabels.addEventListener('click', () => {
+                if (labelPanel.classList.contains('open')) {
+                    closePanel();
+                } else {
+                    openPanel();
+                }
+            });
+        }
+
+        if (btnClosePanel) {
+            btnClosePanel.addEventListener('click', closePanel);
+        }
+
+        // Restore panel state from session
+        if (sessionStorage.getItem(KEY_PANEL_OPEN)) {
+            openPanel();
+        }
+
+        // --- Active label chips UI ---
+        function renderActiveLabelChips() {
+            const selected = Array.from(labelCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
+            activeLabelChipsContainer.innerHTML = '';
+
+            selected.forEach(val => {
+                const chip = document.createElement('span');
+                chip.className = 'active-label-chip';
+                // Capitalize first letter for display
+                const displayName = val.charAt(0).toUpperCase() + val.slice(1);
+                chip.innerHTML = `${displayName}<button title="Remove label filter" aria-label="Remove ${displayName} filter">&times;</button>`;
+                chip.querySelector('button').addEventListener('click', () => {
+                    const cb = Array.from(labelCheckboxes).find(c => c.value === val);
+                    if (cb) {
+                        cb.checked = false;
+                        saveLabelState();
+                        filterRecipes();
+                        renderActiveLabelChips();
+                        updateLabelBadge();
+                    }
+                });
+                activeLabelChipsContainer.appendChild(chip);
+            });
+        }
+
+        function updateLabelBadge() {
+            const count = Array.from(labelCheckboxes).filter(cb => cb.checked).length;
+            if (labelCountBadge) {
+                if (count > 0) {
+                    labelCountBadge.textContent = count;
+                    labelCountBadge.style.display = 'inline-block';
+                } else {
+                    labelCountBadge.style.display = 'none';
+                }
+            }
+        }
+
+        // --- 1. Restore Category & Sort ---
+        const urlParams = new URLSearchParams(window.location.search);
+        const hasFilterParam = urlParams.has('filter');
+        const hasSortParam = urlParams.has('sort');
+        const savedCategory = localStorage.getItem(KEY_CATEGORY);
+        const savedSort = localStorage.getItem(KEY_SORT);
+
+        let shouldRedirect = false;
+        const newUrl = new URL(window.location.href);
+
+        if (!hasFilterParam && savedCategory && savedCategory !== 'all') {
+            newUrl.searchParams.set('filter', savedCategory);
+            shouldRedirect = true;
+        }
+
+        if (!hasSortParam && savedSort) {
+            newUrl.searchParams.set('sort', savedSort);
+            shouldRedirect = true;
+        }
+
+        if (shouldRedirect) {
+            window.location.href = newUrl.toString();
+            return;
+        }
+
+        // --- 2. Filter Function ---
+        function filterRecipes() {
+            const query = searchInput.value.toLowerCase().trim();
+            const selectedDifficulty = difficultySelect.value.toLowerCase();
+            const selectedLabels = Array.from(labelCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
+
+            let visibleCount = 0;
+            recipeCards.forEach(card => {
+                const title = card.dataset.title;
+                const cardDifficulty = card.dataset.difficulty || '';
+                const cardLabels = card.dataset.labels ? card.dataset.labels.split(',') : [];
+
+                const matchesSearch = title.includes(query);
+                const matchesDifficulty = (selectedDifficulty === 'all') || (cardDifficulty === selectedDifficulty);
+                let matchesLabels = true;
+                if (selectedLabels.length > 0) {
+                    matchesLabels = selectedLabels.every(l => cardLabels.includes(l));
+                }
+
+                if (matchesSearch && matchesDifficulty && matchesLabels) {
+                    card.style.display = 'flex';
+                    visibleCount++;
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+
+            noResultsMessage.style.display = (visibleCount === 0 && recipeCards.length > 0) ? 'block' : 'none';
+        }
+
+        // --- 3. Restore Filters ---
+        searchInput.value = localStorage.getItem(KEY_SEARCH) || '';
+        difficultySelect.value = localStorage.getItem(KEY_DIFFICULTY) || 'all';
+
+        const savedLabels = JSON.parse(localStorage.getItem(KEY_LABELS) || '[]');
+        labelCheckboxes.forEach(cb => {
+            if (savedLabels.includes(cb.value)) cb.checked = true;
+        });
+
+        filterRecipes();
+        renderActiveLabelChips();
+        updateLabelBadge();
+
+        // If there are saved labels, open the panel automatically
+        if (savedLabels.length > 0) {
+            openPanel();
+        }
+
+        // Restore Selected Recipes
+        const savedSelectedRecipes = JSON.parse(localStorage.getItem(KEY_SELECTED_RECIPES) || '[]');
+        if (savedSelectedRecipes.length > 0) {
+            recipeSelectCheckboxes.forEach(cb => {
+                if (savedSelectedRecipes.includes(cb.value)) {
+                    cb.checked = true;
+                    cb.closest('.recipe-card').classList.add('selected');
+                }
+            });
+            updateBulkActionBar();
+        }
+
+        // --- Bulk Selection Functions ---
+        function updateBulkActionBar() {
+            const selectedCount = document.querySelectorAll('.recipe-select-checkbox:checked').length;
+            if (selectedCount > 0) {
+                bulkActionBar.style.display = 'flex';
+                bulkCountSpan.textContent = `${selectedCount} Selected`;
+            } else {
+                bulkActionBar.style.display = 'none';
+            }
+        }
+
+        function saveSelectedRecipes() {
+            const selected = Array.from(document.querySelectorAll('.recipe-select-checkbox:checked')).map(cb => cb.value);
+            localStorage.setItem(KEY_SELECTED_RECIPES, JSON.stringify(selected));
+        }
+
+        recipeSelectCheckboxes.forEach(cb => {
+            cb.addEventListener('change', () => {
+                const card = cb.closest('.recipe-card');
+                card.classList.toggle('selected', cb.checked);
+                saveSelectedRecipes();
+                updateBulkActionBar();
+            });
+        });
+
+        bulkClearBtn.addEventListener('click', () => {
+            recipeSelectCheckboxes.forEach(cb => { cb.checked = false; });
+            saveSelectedRecipes();
+            updateBulkActionBar();
+        });
+
+        bulkApplyBtn.addEventListener('click', () => submitBulkLabels('add'));
+        bulkRemoveBtn.addEventListener('click', () => submitBulkLabels('remove'));
+
+        async function submitBulkLabels(action) {
+            const labelToAdd = bulkLabelSelect.value;
+            if (!labelToAdd) { alert('Please select a label.'); return; }
+
+            const selectedFilenames = Array.from(document.querySelectorAll('.recipe-select-checkbox:checked')).map(cb => cb.value);
+            if (selectedFilenames.length === 0) return;
+
+            const btn = action === 'add' ? bulkApplyBtn : bulkRemoveBtn;
+            const originalText = btn.textContent;
+            btn.textContent = action === 'add' ? 'Adding...' : 'Removing...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch("{{ url_for('bulk_assign_labels') }}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filenames: selectedFilenames, labels: [labelToAdd], action: action })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    localStorage.removeItem(KEY_SELECTED_RECIPES);
+                    window.location.reload();
+                } else {
+                    alert('Error: ' + result.message);
+                    btn.textContent = originalText;
+                    btn.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error applying labels:', error);
+                alert('An error occurred. Please try again.');
+                btn.textContent = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // --- 4. Event Listeners ---
+        searchInput.addEventListener('input', () => {
+            localStorage.setItem(KEY_SEARCH, searchInput.value);
+            filterRecipes();
+        });
+
+        difficultySelect.addEventListener('change', () => {
+            localStorage.setItem(KEY_DIFFICULTY, difficultySelect.value);
+            filterRecipes();
+        });
+
+        if (sortSelect) {
+            sortSelect.addEventListener('change', () => {
+                localStorage.setItem(KEY_SORT, sortSelect.value);
+                const url = new URL(window.location.href);
+                if (sortSelect.value) url.searchParams.set('sort', sortSelect.value);
+                else url.searchParams.delete('sort');
+                window.location.href = url.toString();
+            });
+        }
+
+        function saveLabelState() {
+            const currentSelected = Array.from(labelCheckboxes).filter(c => c.checked).map(c => c.value);
+            localStorage.setItem(KEY_LABELS, JSON.stringify(currentSelected));
+        }
+
+        labelCheckboxes.forEach(cb => {
+            cb.addEventListener('change', () => {
+                saveLabelState();
+                filterRecipes();
+                renderActiveLabelChips();
+                updateLabelBadge();
+            });
+        });
+
+        if (btnClearLabels) {
+            btnClearLabels.addEventListener('click', () => {
+                labelCheckboxes.forEach(cb => { cb.checked = false; });
+                saveLabelState();
+                filterRecipes();
+                renderActiveLabelChips();
+                updateLabelBadge();
+            });
+        }
+
+        clearFiltersBtn.addEventListener('click', () => {
+            localStorage.removeItem(KEY_SEARCH);
+            localStorage.removeItem(KEY_DIFFICULTY);
+            localStorage.removeItem(KEY_CATEGORY);
+            localStorage.removeItem(KEY_LABELS);
+            localStorage.removeItem(KEY_SORT);
+            window.location.href = "{{ url_for('browse') }}";
+        });
+    });
+</script>
+{% endblock %}

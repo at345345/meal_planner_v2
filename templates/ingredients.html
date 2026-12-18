@@ -1,0 +1,570 @@
+{% extends "base.html" %}
+
+{% block title %}Ingredients{% endblock %}
+
+{% block content %}
+<div class="settings-container ingredients-container">
+    <div class="ingredients-header">
+        <h1>🥕 Ingredients</h1>
+        <div class="ingredients-search">
+            <i class="fas fa-search"></i>
+            <input type="text" id="ingredient-search-input" class="form-control" placeholder="Search ingredients..." onkeyup="filterIngredients()">
+        </div>
+        <div class="ingredients-actions">
+            <button class="btn btn-success" onclick="showAddModal()"><i class="fas fa-plus"></i> Add Ingredient</button>
+            <button class="btn btn-outline-primary" onclick="findDuplicates()"><i class="fas fa-search-plus"></i> Find Duplicates</button>
+            <button class="btn btn-tonal" onclick="showMergeModal()"><i class="fas fa-object-group"></i> Merge</button>
+        </div>
+    </div>
+
+    {% if ingredients %}
+    <div class="ingredients-grid">
+        {% for ing in ingredients %}
+        <div class="ingredient-card">
+            <div class="ingredient-avatar"
+                 data-ing-id="{{ ing.id }}"
+                 data-ing-name="{{ ing.data.name }}"
+                 data-ing-image="{{ ing.data.image_url }}"
+                 onclick="triggerEdit(this)"
+                 title="Click to edit">
+                {% if ing.data.image_url %}
+                <img src="{{ ing.data.image_url }}" alt="{{ ing.data.name }}" loading="lazy" decoding="async">
+                {% else %}
+                <div>{{ ing.data.name[0] | upper }}</div>
+                {% endif %}
+            </div>
+            <h5 class="ingredient-name"
+                data-ing-id="{{ ing.id }}"
+                data-ing-image="{{ ing.data.image_url }}"
+                ondblclick="enableInlineEdit(this)"
+                title="Double-click to rename">{{ ing.data.name }}</h5>
+            <div class="ingredient-card-actions action-menu">
+                <button type="button" class="btn btn-tonal btn-icon menu-trigger" aria-label="Actions">
+                    <i class="fas fa-ellipsis-v"></i>
+                </button>
+                <div class="action-menu-content">
+                    <button type="button" class="btn btn-text" onclick="triggerEdit(this)"
+                        data-ing-id="{{ ing.id }}" data-ing-name="{{ ing.data.name }}" data-ing-image="{{ ing.data.image_url }}"
+                        title="Edit" aria-label="Edit"><i class="fas fa-edit"></i> Edit</button>
+                    <form action="{{ url_for('ingredients') }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this ingredient?');">
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="{{ ing.id }}">
+                        <button type="submit" class="btn btn-text danger" title="Delete" aria-label="Delete"><i class="fas fa-trash"></i> Delete</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="no-plan">
+        <p>No ingredients yet...</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Add Modal -->
+<div id="addModal" class="md-modal">
+    <div class="md-modal-content">
+        <button type="button" class="md-modal-close" onclick="closeModal('addModal')" aria-label="Close">&times;</button>
+        <h2>Add Ingredient</h2>
+        <form action="{{ url_for('ingredients') }}" method="POST">
+            <input type="hidden" name="action" value="add">
+            <div class="md-field">
+                <label for="add-name">Name:</label>
+                <input type="text" id="add-name" name="name" required placeholder="e.g. Tomato">
+            </div>
+            <div class="md-field">
+                <label for="add-image">Image URL / Upload:</label>
+                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <input type="text" name="image_url" id="add-image" placeholder="https://...">
+                    <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('add-file-input').click()">
+                        <i class="fas fa-upload"></i>
+                    </button>
+                </div>
+                <input type="file" id="add-file-input" style="display: none;" accept="image/*" onchange="handleFileUpload(this, 'add-image', 'add-preview')">
+                <div class="upload-area" id="add-upload-area" tabindex="0"
+                     onclick="document.getElementById('add-file-input').click()"
+                     onpaste="handleClipboardPaste(event, 'add-image', 'add-preview')">
+                    <div class="upload-instructions">
+                        <i class="fas fa-cloud-upload-alt fa-2x" style="margin-bottom: 8px;"></i>
+                        <p style="margin: 0;">Click to upload, or paste image from clipboard</p>
+                    </div>
+                    <img id="add-preview" class="upload-preview d-none">
+                </div>
+            </div>
+            <div class="md-modal-footer">
+                <button type="button" class="btn btn-text" onclick="closeModal('addModal')">Cancel</button>
+                <button type="submit" class="btn btn-success">Add Ingredient</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="editModal" class="md-modal">
+    <div class="md-modal-content">
+        <button type="button" class="md-modal-close" onclick="closeModal('editModal')" aria-label="Close">&times;</button>
+        <h2>Edit Ingredient</h2>
+        <form action="{{ url_for('ingredients') }}" method="POST">
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="id" id="edit-id">
+            <div class="md-field">
+                <label for="edit-name">Name:</label>
+                <input type="text" name="name" id="edit-name" required>
+            </div>
+            <div class="md-field">
+                <label for="edit-image">Image URL / Upload:</label>
+                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <input type="text" name="image_url" id="edit-image">
+                    <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('edit-file-input').click()">
+                        <i class="fas fa-upload"></i>
+                    </button>
+                </div>
+                <input type="file" id="edit-file-input" style="display: none;" accept="image/*" onchange="handleFileUpload(this, 'edit-image', 'edit-preview')">
+                <div class="upload-area" id="edit-upload-area" tabindex="0"
+                     onclick="document.getElementById('edit-file-input').click()"
+                     onpaste="handleClipboardPaste(event, 'edit-image', 'edit-preview')">
+                    <div class="upload-instructions">
+                        <i class="fas fa-cloud-upload-alt fa-2x" style="margin-bottom: 8px;"></i>
+                        <p style="margin: 0;">Click to upload, or paste image from clipboard</p>
+                    </div>
+                    <img id="edit-preview" class="upload-preview d-none">
+                </div>
+            </div>
+            <div class="md-modal-footer">
+                <button type="button" class="btn btn-text" onclick="closeModal('editModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Duplicates Modal -->
+<div id="duplicatesModal" class="md-modal">
+    <div class="md-modal-content">
+        <button type="button" class="md-modal-close" onclick="closeModal('duplicatesModal')" aria-label="Close">&times;</button>
+        <h2>Potential Duplicates</h2>
+        <div id="duplicate-groups-container">
+            <!-- Groups populated via JS -->
+        </div>
+        <div id="no-duplicates-msg" class="no-dup-check d-none">
+            <i class="fas fa-check-circle fa-3x"></i>
+            <p>No duplicates found!</p>
+        </div>
+        <div class="md-modal-footer">
+            <button type="button" class="btn btn-text" onclick="closeModal('duplicatesModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Merge Modal -->
+<div id="mergeModal" class="md-modal">
+    <div class="md-modal-content" style="max-width: 650px;">
+        <button type="button" class="md-modal-close" onclick="closeModal('mergeModal')" aria-label="Close">&times;</button>
+        <h2>Merge Ingredients</h2>
+        <p style="color: var(--md-on-surface-variant); margin-bottom: 16px;">Select multiple ingredients to merge into one.</p>
+        <div class="ingredients-search" style="margin-bottom: 16px;">
+            <i class="fas fa-search"></i>
+            <input type="text" id="merge-search-input" class="form-control" placeholder="Search to merge..." onkeyup="filterMergeList()">
+        </div>
+        <div class="merge-list" id="merge-list">
+            {% for ing in ingredients %}
+            <label>
+                <input class="merge-check" type="checkbox" value="{{ ing.id }}" data-name="{{ ing.data.name }}">
+                <span>{{ ing.data.name }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        <div id="target-selection" style="display: none; margin-top: 16px;">
+            <div class="md-field">
+                <label for="merge-target">Select the main ingredient to keep:</label>
+                <select class="form-control" id="merge-target"></select>
+            </div>
+        </div>
+        <div class="md-modal-footer">
+            <button type="button" class="btn btn-text" onclick="closeModal('mergeModal')">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirm-merge-btn" disabled onclick="executeMerge()">Merge Selected</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function openModal(id) {
+    document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+}
+
+window.onclick = function(event) {
+    ['addModal', 'editModal', 'duplicatesModal', 'mergeModal'].forEach(id => {
+        const modal = document.getElementById(id);
+        if (event.target === modal) {
+            closeModal(id);
+        }
+    });
+};
+
+function triggerEdit(el) {
+    const d = el.dataset;
+    editIngredient(d.ingId, d.ingName, d.ingImage);
+}
+
+function editIngredient(id, name, image) {
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-name').value = name;
+    document.getElementById('edit-image').value = image;
+    
+    // Reset and show preview if image exists
+    const preview = document.getElementById('edit-preview');
+    const uploadArea = document.getElementById('edit-upload-area');
+    if (image && image.trim() !== '') {
+        preview.src = image;
+        preview.classList.remove('d-none');
+        uploadArea.querySelector('.upload-instructions').classList.add('d-none');
+    } else {
+        preview.classList.add('d-none');
+        uploadArea.querySelector('.upload-instructions').classList.remove('d-none');
+    }
+    
+    openModal('editModal');
+}
+
+function showAddModal() {
+    // Reset Add Modal
+    document.getElementById('add-image').value = '';
+    document.getElementById('add-preview').classList.add('d-none');
+    document.getElementById('add-upload-area').querySelector('.upload-instructions').classList.remove('d-none');
+    openModal('addModal');
+}
+
+async function handleFileUpload(input, urlFieldId, previewId) {
+    const file = input.files[0];
+    if (!file) return;
+    uploadFile(file, urlFieldId, previewId);
+}
+
+async function handleClipboardPaste(event, urlFieldId, previewId) {
+    const items = (event.clipboardData || event.originalEvent.clipboardData).items;
+    for (let index in items) {
+        const item = items[index];
+        if (item.kind === 'file') {
+            const blob = item.getAsFile();
+            uploadFile(blob, urlFieldId, previewId);
+        }
+    }
+}
+
+async function uploadFile(file, urlFieldId, previewId) {
+    const preview = document.getElementById(previewId);
+    const urlField = document.getElementById(urlFieldId);
+    const uploadArea = preview.parentElement;
+    const instructions = uploadArea.querySelector('.upload-instructions');
+
+    // Show loading state
+    instructions.innerHTML = '<i class="fas fa-spinner fa-spin fa-2x" style="margin-bottom: 8px;"></i><p style="margin:0;">Uploading...</p>';
+    instructions.classList.remove('d-none');
+    preview.classList.add('d-none');
+
+    const formData = new FormData();
+    formData.append('image', file);
+
+    try {
+        const response = await fetch('/api/ingredients/upload', {
+            method: 'POST',
+            body: formData
+        });
+        const result = await response.json();
+        if (result.success) {
+            urlField.value = result.url;
+            preview.src = result.url;
+            preview.classList.remove('d-none');
+            instructions.classList.add('d-none');
+        } else {
+            showSnackbar('Upload failed: ' + result.message, 'error');
+            instructions.innerHTML = '<i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 8px;"></i><p style="margin:0;">Upload failed. Click to try again.</p>';
+        }
+    } catch (e) {
+        showSnackbar('An error occurred during upload.', 'error');
+        instructions.innerHTML = '<i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 8px;"></i><p style="margin:0;">Error occurred. Click to try again.</p>';
+    }
+}
+
+function enableInlineEdit(element) {
+    const id = element.dataset.ingId;
+    const imageUrl = element.dataset.ingImage;
+    const originalName = element.innerText;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-rename-input';
+    input.value = originalName;
+    
+    let isFinished = false;
+    const finishEdit = async () => {
+        if (isFinished) return;
+        isFinished = true;
+
+        let newName = input.value.trim();
+        if (newName === '' || newName === originalName) {
+            element.innerText = originalName;
+            return;
+        }
+
+        // Title Case formatting
+        newName = newName.split(' ')
+                         .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                         .join(' ');
+
+        try {
+            const formData = new FormData();
+            formData.append('action', 'edit');
+            formData.append('id', id);
+            formData.append('name', newName);
+            formData.append('image_url', imageUrl);
+
+            const response = await fetch('/ingredients', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (response.ok) {
+                element.innerText = newName;
+            } else {
+                showSnackbar('Failed to save changes.', 'error');
+                element.innerText = originalName;
+            }
+        } catch (e) {
+            console.error(e);
+            showSnackbar('Error saving changes.', 'error');
+            element.innerText = originalName;
+        }
+    };
+
+    input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+            input.blur();
+        }
+        if (e.key === 'Escape') {
+            isFinished = true;
+            element.innerText = originalName;
+        }
+    };
+    
+    input.onblur = finishEdit;
+
+    element.innerHTML = '';
+    element.appendChild(input);
+    input.focus();
+    input.select();
+}
+
+function showMergeModal() {
+    openModal('mergeModal');
+}
+
+// Global paste support when a modal is open
+document.addEventListener('paste', (event) => {
+    const editModal = document.getElementById('editModal');
+    const addModal = document.getElementById('addModal');
+    
+    if (editModal.classList.contains('open')) {
+        handleClipboardPaste(event, 'edit-image', 'edit-preview');
+    } else if (addModal.classList.contains('open')) {
+        handleClipboardPaste(event, 'add-image', 'add-preview');
+    }
+});
+
+document.querySelectorAll('.merge-check').forEach(cb => {
+    cb.addEventListener('change', () => {
+        const checked = document.querySelectorAll('.merge-check:checked');
+        const targetSelection = document.getElementById('target-selection');
+        const mergeTarget = document.getElementById('merge-target');
+        const confirmBtn = document.getElementById('confirm-merge-btn');
+        
+        if (checked.length >= 2) {
+            targetSelection.style.display = 'block';
+            mergeTarget.innerHTML = '';
+            checked.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.value;
+                opt.textContent = c.dataset.name;
+                mergeTarget.appendChild(opt);
+            });
+            confirmBtn.disabled = false;
+        } else {
+            targetSelection.style.display = 'none';
+            confirmBtn.disabled = true;
+        }
+    });
+});
+
+async function executeMerge() {
+    const checked = document.querySelectorAll('.merge-check:checked');
+    const targetId = document.getElementById('merge-target').value;
+    const sourceIds = Array.from(checked).map(c => parseInt(c.value));
+    
+    if (confirm('Are you sure you want to merge these ingredients? This action cannot be undone.')) {
+        try {
+            const response = await fetch('/api/merge_ingredients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source_ids: sourceIds, target_id: parseInt(targetId) })
+            });
+            const result = await response.json();
+            if (result.success) {
+                location.reload();
+            } else {
+                showSnackbar('Error: ' + result.message, 'error');
+            }
+        } catch (e) {
+            showSnackbar('An error occurred while merging.', 'error');
+        }
+    }
+}
+
+function filterIngredients() {
+    const query = document.getElementById('ingredient-search-input').value.toLowerCase();
+    const cards = document.querySelectorAll('.ingredient-card');
+    
+    cards.forEach(card => {
+        const name = card.querySelector('.ingredient-name').innerText.toLowerCase();
+        if (name.includes(query)) {
+            card.style.display = 'flex';
+        } else {
+            card.style.display = 'none';
+        }
+    });
+}
+
+async function findDuplicates() {
+    const container = document.getElementById('duplicate-groups-container');
+    const noDuplicatesMsg = document.getElementById('no-duplicates-msg');
+    container.innerHTML = '<div style="text-align: center; padding: 24px;"><i class="fas fa-spinner fa-spin fa-2x"></i></div>';
+    noDuplicatesMsg.classList.add('d-none');
+    
+    openModal('duplicatesModal');
+    
+    try {
+        const response = await fetch('/api/ingredients/duplicates');
+        const data = await response.json();
+        
+        container.innerHTML = '';
+        const allGroups = [
+            ...data.buckets.map(g => ({ items: g, type: 'Exact Match', classType: 'exact' })),
+            ...data.cross_overlaps.map(g => ({ items: g, type: 'Alias Overlap', classType: 'alias' })),
+            ...data.fuzzy_matches.map(g => ({ items: g, type: 'Fuzzy Match', classType: 'fuzzy' }))
+        ];
+        
+        if (allGroups.length === 0) {
+            noDuplicatesMsg.classList.remove('d-none');
+            return;
+        }
+        
+        allGroups.forEach((groupObj, idx) => {
+            const group = groupObj.items;
+            const groupType = groupObj.type;
+            const classType = groupObj.classType;
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'dup-group ' + classType;
+            
+            let groupHtml = `<div class="dup-group-header">
+                                <div>
+                                    <span class="dup-group-label">GROUP #${idx + 1}</span>
+                                    <span class="dup-badge ${classType}">${groupType}</span>
+                                </div>
+                                <button class="btn btn-outline-primary btn-sm" onclick="prepareMerge([${group.map(g => g.id).join(',')}])">Prepare Merge</button>
+                             </div>`;
+                             
+            groupHtml += '<div class="dup-items">';
+            group.forEach(ing => {
+                groupHtml += `
+                    <div class="dup-item">
+                        ${ing.image_url ? `<img src="${ing.image_url}">` : '<i class="fas fa-carrot"></i>'}
+                        <div style="display: flex; flex-direction: column;">
+                            <span class="dup-name">${ing.name}</span>
+                            ${ing.similarity ? `<span class="dup-sim">Match: ${Math.round(ing.similarity * 100)}%</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+            groupHtml += '</div>';
+            
+            groupDiv.innerHTML = groupHtml;
+            container.appendChild(groupDiv);
+        });
+    } catch (e) {
+        container.innerHTML = '<div style="color: var(--md-error); text-align: center; padding: 16px;">Error finding duplicates.</div>';
+    }
+}
+
+function prepareMerge(ids) {
+    // 1. Close Duplicates Modal
+    closeModal('duplicatesModal');
+    
+    // 2. Uncheck all merge checkboxes first
+    document.querySelectorAll('.merge-check').forEach(cb => cb.checked = false);
+    
+    // 3. Check the specific IDs
+    ids.forEach(id => {
+        const cb = document.querySelector(`.merge-check[value="${id}"]`);
+        if (cb) cb.checked = true;
+    });
+    
+    // 4. Manually trigger the change listener to update target-selection UI
+    const firstCb = document.querySelector(`.merge-check[value="${ids[0]}"]`);
+    if (firstCb) {
+        const event = new Event('change');
+        firstCb.dispatchEvent(event);
+    }
+    
+    // 5. Open Merge Modal
+    showMergeModal();
+}
+
+function filterMergeList() {
+    const query = document.getElementById('merge-search-input').value.toLowerCase();
+    const items = document.querySelectorAll('#merge-list label');
+    
+    items.forEach(item => {
+        const name = item.innerText.toLowerCase();
+        if (name.includes(query)) {
+            item.style.display = 'flex';
+        } else {
+            item.style.display = 'none';
+        }
+    });
+}
+
+document.addEventListener('click', function (e) {
+    const trigger = e.target.closest('.menu-trigger');
+    if (trigger) {
+        e.stopPropagation();
+        const actionMenu = trigger.closest('.action-menu');
+        const menuContent = actionMenu ? actionMenu.querySelector('.action-menu-content') : null;
+
+        document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+            if (menu !== menuContent) {
+                menu.classList.remove('show');
+            }
+        });
+
+        if (menuContent) {
+            menuContent.classList.toggle('show');
+        }
+        return;
+    }
+
+    const insideMenuContent = e.target.closest('.action-menu-content');
+    if (insideMenuContent) {
+        insideMenuContent.classList.remove('show');
+        return;
+    }
+
+    document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+        menu.classList.remove('show');
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,550 @@
+{% extends "base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="settings-container">
+
+    <h1 class="settings-title">⚙️ Settings</h1>
+
+    <form action="{{ url_for('settings') }}" method="post" class="settings-section">
+        <h2 class="settings-section-title"><span>📅</span> Preferences</h2>
+        <div class="form-group">
+            <label for="week_start_day" class="md-label">Week Start Day</label>
+            <select name="week_start_day" id="week_start_day" class="form-control">
+                <option value="monday" {% if current_week_start=='monday' %}selected{% endif %}>Monday</option>
+                <option value="saturday" {% if current_week_start=='saturday' %}selected{% endif %}>Saturday</option>
+            </select>
+            <p class="settings-desc">Determines the 7-day period for planning and navigation.</p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-responsive">Save Preferences</button>
+    </form>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>🍽️</span> Meal Categories</h2>
+        <p class="settings-desc">Manage categories used for meal planning (e.g., Breakfast, Dinner). Recipes can be assigned to multiple categories.</p>
+
+        <div id="category-list" class="settings-chip-list">
+            {% for cat in all_categories %}
+            <div class="settings-category-item">
+                <span>{{ cat.name }}</span>
+                <button onclick="deleteCategory('{{ cat.slug }}')" class="settings-chip-delete">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="settings-input-group">
+            <input type="text" id="new-category-name" placeholder="New category name..." class="form-control">
+            <button onclick="addCategory()" class="btn btn-tonal">Add</button>
+        </div>
+    </div>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>📝</span> Markdown Recipes (Import/Export)</h2>
+        <p class="settings-desc">Import multiple Markdown files or a ZIP of recipes into the database. You can also export all current recipes as a ZIP of Markdown files.</p>
+
+        <div class="settings-flex-row">
+            <div>
+                <h3 class="settings-sub-title">Export Recipes</h3>
+                <a href="{{ url_for('export_recipes') }}" class="btn btn-outline-primary btn-responsive">Export ZIP</a>
+            </div>
+
+            <div>
+                <h3 class="settings-sub-title">Import Files</h3>
+                <form action="{{ url_for('import_recipes') }}" method="post" enctype="multipart/form-data" id="import-recipes-form">
+                    <input type="file" name="recipe_files" id="recipe-files-upload" accept=".md,.zip" multiple style="display: none;">
+                    <button type="button" class="btn btn-outline-warning btn-responsive" id="import-recipes-btn">Import Files/ZIP</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>🔄</span> Synchronization (Nodes)</h2>
+        <p class="settings-desc">Synchronize your entire data directory with another instance. <strong>Warning:</strong> Pulling will overwrite your current local data.</p>
+
+        <div class="nodes-list">
+            {% if all_instances %}
+            {% for inst in all_instances %}
+            <div class="settings-node-item">
+                <div>
+                    <strong>{{ inst.name }}</strong>
+                    <span class="settings-muted">{{ inst.url }}</span>
+                </div>
+                <div class="settings-node-actions">
+                    <form action="{{ url_for('start_pull', instance_id=inst.id) }}" method="post" onsubmit="return confirm('Pull data from this node? This will REPLACE your local data.')">
+                        <button type="submit" class="btn btn-outline-warning">Pull Now</button>
+                    </form>
+                    <form action="{{ url_for('delete_instance', instance_id=inst.id) }}" method="post">
+                        <button type="submit" class="btn-text danger"><i class="fas fa-trash"></i></button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <p class="settings-empty">No remote nodes configured.</p>
+            {% endif %}
+        </div>
+
+        <button type="button" class="btn btn-tonal" onclick="document.getElementById('add-node-form').style.display='block'; this.style.display='none';" id="show-add-node">Add Remote Node</button>
+
+        <form id="add-node-form" action="{{ url_for('add_instance') }}" method="post" class="settings-node-form" style="display: none;">
+            <h3>Add New Node</h3>
+            <div class="form-group">
+                <input type="text" name="name" placeholder="Node Name (e.g. Home Server)" class="form-control">
+                <input type="url" name="url" placeholder="URL (e.g. http://192.168.1.10:5000)" class="form-control">
+            </div>
+            <div class="settings-form-actions">
+                <button type="submit" class="btn btn-primary">Save Node</button>
+                <button type="button" class="btn btn-text" onclick="document.getElementById('add-node-form').style.display='none'; document.getElementById('show-add-node').style.display='block';">Cancel</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>🔔</span> Notifications</h2>
+        <p class="settings-desc">Manage email recipients who should receive updates when recipes are added/updated or when a new weekly plan is generated.</p>
+
+        <div id="notification-recipients-list">
+            <!-- Recipients will be loaded here -->
+        </div>
+
+        <div class="settings-input-group">
+            <input type="email" id="new-recipient-email" placeholder="Recipient email address..." class="form-control">
+            <button type="button" class="btn btn-tonal" onclick="addRecipient()">Add Recipient</button>
+        </div>
+    </div>
+
+    <script>
+        let notificationRecipients = [];
+
+        function fetchNotifications() {
+            fetch('/api/notifications/recipients')
+                .then(res => res.json())
+                .then(data => {
+                    notificationRecipients = data || [];
+                    renderNotifications();
+                });
+        }
+
+        function renderNotifications() {
+            const container = document.getElementById('notification-recipients-list');
+            if (!container) return;
+
+            if (notificationRecipients.length === 0) {
+                container.innerHTML = '<p class="settings-empty">No notification recipients configured.</p>';
+                return;
+            }
+
+            container.innerHTML = notificationRecipients.map((r, index) => `
+                <div class="settings-notification-item">
+                    <div class="settings-notification-info">
+                        <span>${r.email}</span>
+                        <div class="settings-notification-toggle">
+                            <label class="switch">
+                                <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="toggleRecipient(${index})">
+                                <span class="slider round"></span>
+                            </label>
+                            <span class="settings-muted">${r.enabled ? 'Enabled' : 'Disabled'}</span>
+                        </div>
+                    </div>
+                    <button onclick="deleteRecipient(${index})" class="btn-text danger">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addRecipient() {
+            const input = document.getElementById('new-recipient-email');
+            const email = input.value.trim();
+            if (!email) return;
+            if (!email.includes('@')) {
+                alert('Please enter a valid email address.');
+                return;
+            }
+
+            notificationRecipients.push({ email, enabled: true });
+            saveNotifications();
+            input.value = '';
+        }
+
+        function toggleRecipient(index) {
+            notificationRecipients[index].enabled = !notificationRecipients[index].enabled;
+            saveNotifications();
+        }
+
+        function deleteRecipient(index) {
+            if (!confirm('Remove this recipient from notifications?')) return;
+            notificationRecipients.splice(index, 1);
+            saveNotifications();
+        }
+
+        function saveNotifications() {
+            renderNotifications();
+            fetch('/api/notifications/recipients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ emails: notificationRecipients })
+            }).then(res => res.json()).then(data => {
+                if (data.status !== 'success') {
+                    alert('Error saving notifications: ' + data.message);
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', fetchNotifications);
+    </script>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>💾</span> Manual Data Backup (Zip)</h2>
+        <p class="settings-desc">Backup or restore your entire data directory (including recipes, photos, and planning history).</p>
+
+        <div class="settings-flex-row">
+            <div>
+                <h3 class="settings-sub-title">Export Data</h3>
+                <a href="{{ url_for('export_data') }}" class="btn btn-outline-primary btn-responsive">Export Zip</a>
+            </div>
+
+            <div>
+                <h3 class="settings-sub-title">Import Data</h3>
+                <form action="{{ url_for('import_data') }}" method="post" enctype="multipart/form-data" id="import-all-form">
+                    <input type="file" name="zip_file" id="zip-file-upload" accept=".zip" style="display: none;">
+                    <button type="button" class="btn btn-outline-warning btn-responsive" id="import-all-label">Import Zip</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>🏷️</span> Label Management</h2>
+        <p class="settings-desc">Manage the central list of labels available for recipes.</p>
+
+        <div id="central-labels-list" class="settings-chip-list">
+            <!-- Labels injected here -->
+        </div>
+
+        <div class="settings-input-group">
+            <input type="text" id="new-label-input" placeholder="New label name..." class="form-control">
+            <button type="button" class="btn btn-tonal" onclick="addCentralLabel()">Add Label</button>
+        </div>
+    </div>
+
+    <script>
+        function fetchCentralLabels() {
+            fetch('/api/labels')
+                .then(res => res.json())
+                .then(labels => {
+                    const container = document.getElementById('central-labels-list');
+                    if (!container) return;
+                    container.innerHTML = '';
+                    labels.forEach(label => {
+                        const span = document.createElement('span');
+                        span.className = 'settings-category-item'; // Re-use the pill style
+
+                        span.innerHTML = `
+                        ${label}
+                        <i class="fas fa-trash-alt settings-chip-delete" onclick="deleteCentralLabel('${label}')"></i>
+                    `;
+                        container.appendChild(span);
+                    });
+                });
+        }
+
+        function addCentralLabel() {
+            const input = document.getElementById('new-label-input');
+            const label = input.value.trim();
+            if (!label) return;
+
+            fetch('/api/labels', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label: label })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        input.value = '';
+                        fetchCentralLabels();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                });
+        }
+
+        function deleteCentralLabel(label) {
+            if (!confirm(`Are you sure you want to remove "${label}" from the central list?`)) return;
+
+            fetch(`/api/central-labels/${encodeURIComponent(label)}`, {
+                method: 'DELETE'
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        fetchCentralLabels();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                });
+        }
+
+        // We'll append our init to the existing DOMContentLoaded or just add it
+        document.addEventListener('DOMContentLoaded', fetchCentralLabels);
+    </script>
+
+    <div class="settings-section">
+        <h2 class="settings-section-title"><span>🚦</span> Plan Generation Restrictions</h2>
+        <p class="settings-desc">Set limits on how many times a recipe with a specific label can appear in a single week.</p>
+
+        <div id="label-restrictions-list">
+            <!-- Restrictions injected here -->
+        </div>
+
+        <div class="restriction-add-row">
+            <div class="restriction-label-wrap">
+                <label class="md-label" for="restriction-label-input">Label</label>
+                <input type="text" id="restriction-label-input" placeholder="Label (e.g. Meat)..." class="form-control" autocomplete="off">
+                <div id="restriction-suggestions" class="suggestions-list" style="display: none;">
+                    <!-- Suggestions here -->
+                </div>
+            </div>
+            <div class="restriction-limit-wrap">
+                <label class="md-label" for="restriction-min-limit-input">Min</label>
+                <input type="number" id="restriction-min-limit-input" placeholder="Min (e.g. 1)" class="form-control" min="0">
+            </div>
+            <div class="restriction-limit-wrap">
+                <label class="md-label" for="restriction-limit-input">Max</label>
+                <input type="number" id="restriction-limit-input" placeholder="Max Limit (e.g. 2)" class="form-control" min="0">
+            </div>
+            <button type="button" class="btn btn-tonal btn-responsive" onclick="addLabelRestriction()">Add Restriction</button>
+        </div>
+    </div>
+
+    <script>
+        function fetchLabelRestrictions() {
+            fetch('/api/label-restrictions')
+                .then(res => res.json())
+                .then(restrictions => {
+                    const container = document.getElementById('label-restrictions-list');
+                    if (!container) return;
+
+                    if (restrictions.length === 0) {
+                        container.innerHTML = '<p class="settings-empty">No generation restrictions set.</p>';
+                        return;
+                    }
+
+                    container.innerHTML = restrictions.map(r => `
+                            <div class="settings-restriction-item">
+                                <div class="settings-restriction-info">
+                                    <span>${r.label}</span>
+                                    <span class="settings-badge">Min ${r.min_limit || 0} / Max ${r.limit} / week</span>
+                                </div>
+                                <button onclick="deleteLabelRestriction('${r.label}')" class="btn-text danger">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        `).join('');
+                });
+        }
+
+        function addLabelRestriction() {
+            const labelInput = document.getElementById('restriction-label-input');
+            const limitInput = document.getElementById('restriction-limit-input');
+            const minLimitInput = document.getElementById('restriction-min-limit-input');
+            const label = labelInput.value.trim();
+            const limit = limitInput.value.trim();
+            const minLimit = minLimitInput.value.trim() || '0';
+
+            if (!label || limit === '') {
+                alert('Both max limit and label are required.');
+                return;
+            }
+
+            if (parseInt(minLimit) > parseInt(limit)) {
+                alert('Min limit cannot be greater than max limit.');
+                return;
+            }
+
+            fetch('/api/label-restrictions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label: label, limit: limit, min_limit: minLimit })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        labelInput.value = '';
+                        limitInput.value = '';
+                        minLimitInput.value = '';
+                        fetchLabelRestrictions();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                });
+        }
+
+        function deleteLabelRestriction(label) {
+            if (!confirm(`Delete restriction for "${label}"?`)) return;
+
+            fetch(`/api/label-restrictions/${encodeURIComponent(label)}`, {
+                method: 'DELETE'
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        fetchLabelRestrictions();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                });
+        }
+
+        // Auto-suggestions logic
+        const restrictionLabelInput = document.getElementById('restriction-label-input');
+        const suggestionsContainer = document.getElementById('restriction-suggestions');
+        let allCentralLabels = [];
+
+        function updateSuggestions() {
+            const query = restrictionLabelInput.value.trim().toLowerCase();
+            let filtered = allCentralLabels;
+
+            if (query) {
+                filtered = allCentralLabels.filter(l => l.toLowerCase().includes(query));
+            }
+
+            if (filtered.length > 0) {
+                suggestionsContainer.innerHTML = filtered.map((l, index) => `<div>${l}</div>`).join('');
+                suggestionsContainer.style.display = 'block';
+
+                // Add click handlers
+                Array.from(suggestionsContainer.children).forEach((div, index) => {
+                    div.onclick = () => {
+                        restrictionLabelInput.value = filtered[index];
+                        suggestionsContainer.style.display = 'none';
+                    };
+                });
+            } else {
+                suggestionsContainer.style.display = 'none';
+            }
+        }
+
+        // Fetch labels once on load for suggestions
+        function loadLabelsForSuggestions() {
+            fetch('/api/labels')
+                .then(res => res.json())
+                .then(labels => {
+                    allCentralLabels = labels;
+                });
+        }
+
+        restrictionLabelInput.addEventListener('input', updateSuggestions);
+        restrictionLabelInput.addEventListener('focus', updateSuggestions); // Show on click/focus
+
+        // Close suggestions on outside click
+        document.addEventListener('click', (e) => {
+            if (!restrictionLabelInput.contains(e.target) && !suggestionsContainer.contains(e.target)) {
+                suggestionsContainer.style.display = 'none';
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchCentralLabels();
+            fetchLabelRestrictions();
+            loadLabelsForSuggestions(); // Load labels for suggestions on DOMContentLoaded
+        });
+    </script>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Handler for Manual Zip Import
+        const importAllForm = document.getElementById('import-all-form');
+        const zipUploadInput = document.getElementById('zip-file-upload');
+        const importAllLabel = document.getElementById('import-all-label');
+
+        if (importAllForm && zipUploadInput && importAllLabel) {
+            importAllLabel.addEventListener('click', (e) => {
+                e.preventDefault();
+                zipUploadInput.click();
+            });
+            zipUploadInput.addEventListener('change', () => {
+                if (zipUploadInput.files.length > 0) {
+                    importAllLabel.textContent = 'Uploading...';
+                    importAllLabel.disabled = true;
+                    importAllForm.submit();
+                }
+            });
+        }
+
+        // Handler for Recipe Files Import
+        const importRecipesForm = document.getElementById('import-recipes-form');
+        const recipeUploadInput = document.getElementById('recipe-files-upload');
+        const importRecipesBtn = document.getElementById('import-recipes-btn');
+
+        if (importRecipesForm && recipeUploadInput && importRecipesBtn) {
+            importRecipesBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                recipeUploadInput.click();
+            });
+            recipeUploadInput.addEventListener('change', () => {
+                if (recipeUploadInput.files.length > 0) {
+                    const formData = new FormData(importRecipesForm);
+                    fetch(importRecipesForm.action, {
+                        method: 'POST',
+                        body: formData
+                    })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.status === 'success') {
+                                if (window.startImportPolling) {
+                                    window.startImportPolling();
+                                }
+                            } else {
+                                alert('Error starting import: ' + data.message);
+                            }
+                        })
+                        .catch(err => {
+                            alert('Upload failed: ' + err);
+                        });
+                }
+            });
+        }
+
+        window.addCategory = function () {
+            const nameInput = document.getElementById('new-category-name');
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            fetch('/api/categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        location.reload();
+                    } else {
+                        alert(data.message);
+                    }
+                });
+        };
+
+        window.deleteCategory = function (slug) {
+            if (!confirm('Are you sure you want to delete this category? It will no longer appear in the planner navigation.')) return;
+
+            fetch(`/api/categories/${slug}`, {
+                method: 'DELETE'
+            })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        location.reload();
+                    } else {
+                        alert(data.message);
+                    }
+                });
+        };
+    });
+</script>
+{% endblock %}

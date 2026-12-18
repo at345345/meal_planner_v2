@@ -1,0 +1,399 @@
+{% extends "base.html" %}
+
+{% block title %}{% if recipe %}Edit Recipe{% else %}Add New Recipe{% endif %}{% endblock %}
+
+{% block content %}
+
+
+<div class="form-container">
+    <h1 style="text-align: center;">
+        {% if recipe %}📝 Edit Recipe{% else %}➕ Add New Recipe{% endif %}
+    </h1>
+    {% if recipe and recipe.title != 'Error' %}
+    <p style="text-align: center; color: #666; margin-top: -10px; margin-bottom: 20px;"><em>{{ recipe.title }}</em></p>
+    {% endif %}
+
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-messages" style="margin: 15px 0;">
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div id="draftNotification" class="draft-notification">
+        <div>
+            <strong>📦 Draft Mode:</strong> You are viewing unsaved changes from your last session.
+        </div>
+        <div class="draft-actions">
+            <button type="button" id="discardDraftBtn" class="btn btn-sm btn-secondary"
+                style="background: #6c757d; border-color: #6c757d; color: white;">Discard Draft</button>
+        </div>
+    </div>
+
+    <form id="recipeForm"
+        action="{{ url_for('edit_recipe', filename=recipe.filename) if recipe else url_for('create_recipe') }}"
+        method="post">
+        <div class="form-info">
+            <p>The filename will be automatically generated from the <strong>Recipe Name</strong> and
+                <strong>Course</strong> fields.
+            </p>
+            <p>The <strong>Recipe Body</strong> supports Markdown.</p>
+        </div>
+
+        {% if recipe %}
+        <input type="hidden" name="original_filename" value="{{ recipe.filename }}">
+        {% endif %}
+
+        <div class="form-group">
+            <label for="recipe_name" class="md-label">Recipe Name (Required)</label>
+            <input type="text" style="min-height:48px;" id="recipe_name" name="recipe_name"
+                value="{{ form_data.get('recipe_name') or (recipe.title if recipe else '') }}" required>
+        </div>
+
+        <div class="form-group">
+            <label class="md-label">Categories (Select all that apply)</label>
+            <div
+                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid #ccc;">
+                {% set selected_cats = form_data.get('categories', []) or (recipe.categories if recipe else []) %}
+                {% for category in all_categories %}
+                <label style="display: flex; align-items: center; font-weight: 400; cursor: pointer; margin-bottom: 0;" class="md-label">
+                    <input type="checkbox" name="categories" value="{{ category.name }}"
+                        {% if category.name in selected_cats %}checked{% endif %}
+                        {% if preset_category and category.name|lower == preset_category|lower and category.name not in selected_cats %}checked{% endif %}
+                        style="width: auto; margin-right: 8px;">
+                    {{ category.name }}
+                </label>
+                {% endfor %}
+            </div>
+            <p style="font-size: 0.85em; color: #666; margin-top: 5px;">The first category selected will be used for the
+                filename prefix.</p>
+        </div>
+
+        <div class="form-group">
+            <label for="recipe_difficulty" class="md-label">Difficulty Level</label>
+            <select style="min-height:48px;" id="recipe_difficulty" name="recipe_difficulty">
+                {% set current_diff = form_data.get('recipe_difficulty') or (recipe.difficulty if recipe else 'Medium')
+                %}
+                <option value="Easy" {% if current_diff=='Easy' %}selected{% endif %}>Easy</option>
+                <option value="Medium" {% if current_diff=='Medium' %}selected{% endif %}>Medium</option>
+                <option value="Hard" {% if current_diff=='Hard' %}selected{% endif %}>Hard</option>
+                <option value="Chef" {% if current_diff=='Chef' %}selected{% endif %}>Chef Level</option>
+            </select>
+        </div>
+
+        <div class="form-group upload-section">
+            <label class="md-label">🖼️ Upload Image to Wiki</label>
+            <p style="font-size: 0.85em; color: #666; margin-bottom: 10px;">
+                Select an image and click "Upload Image". Once uploaded, <strong>you must copy the URL</strong> and
+                paste it into the Recipe Body below.
+            </p>
+            <div class="upload-controls">
+                <input type="file" id="imageUploadInput" accept="image/*" style="width: auto; flex-grow: 1;">
+                <button type="button" id="uploadBtn" class="btn btn-secondary"
+                    style="background-color: #6c757d; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 4px;">Upload
+                    Image</button>
+            </div>
+
+            <div id="pasteZone" class="paste-zone">
+                <span>📋 <strong>Click here & Paste (Ctrl+V)</strong> or drag image to upload instantly</span>
+            </div>
+
+            <div id="uploadResult" class="upload-result">
+                <label style="font-size: 0.85em; color: #4a5568; margin-bottom: 4px;" class="md-label">Image URL (Copy and paste into
+                    body):</label>
+                <div class="copy-row">
+                    <input type="text" style="min-height:48px;" id="imageUrlOutput" readonly style="background-color: #f7fafc; color: #2d3748;">
+                    <button type="button" onclick="copyToClipboard()"
+                        style="background-color: #4299e1; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; white-space: nowrap;">Copy
+                        URL</button>
+                </div>
+                <div id="copyFeedback" style="color: green; font-size: 0.85em; margin-top: 5px; display: none;">Copied!
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="recipe_body" class="md-label">Recipe Body (Markdown)</label>
+            <textarea id="recipe_body" name="recipe_body"
+                placeholder="Write your recipe here...">{{ form_data.get('recipe_body') or (recipe.body if recipe else '') }}</textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">
+            {% if recipe %}Save Changes{% else %}Save Recipe{% endif %}
+        </button>
+    </form>
+</div>
+
+<script>
+    // Handle Image Upload (Manual)
+    document.getElementById('uploadBtn').addEventListener('click', async function () {
+        const fileInput = document.getElementById('imageUploadInput');
+        const file = fileInput.files[0];
+
+        if (!file) {
+            alert('Please select an image file first.');
+            return;
+        }
+        uploadFile(file);
+    });
+
+    // Handle Image Paste & Drag/Drop
+    const pasteZone = document.getElementById('pasteZone');
+
+    async function uploadFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+            alert('Please provide a valid image file.');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const originalHtml = pasteZone.innerHTML;
+        pasteZone.innerHTML = '<span>⏳ Uploading pasted image...</span>';
+        pasteZone.style.opacity = '0.7';
+
+        try {
+            const response = await fetch('/api/upload-proxy', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (data.url) {
+                document.getElementById('uploadResult').style.display = 'block';
+                document.getElementById('imageUrlOutput').value = data.url;
+
+                // Automatically insert into recipe body at cursor position
+                const bodyTextarea = document.getElementById('recipe_body');
+                const imageLink = data.url;
+
+                const startPos = bodyTextarea.selectionStart;
+                const endPos = bodyTextarea.selectionEnd;
+                const before = bodyTextarea.value.substring(0, startPos);
+                const after = bodyTextarea.value.substring(endPos);
+
+                bodyTextarea.value = before + imageLink + after;
+
+                // Set cursor after the inserted link and focus
+                const newPos = startPos + imageLink.length;
+                bodyTextarea.selectionStart = bodyTextarea.selectionEnd = newPos;
+                bodyTextarea.focus();
+
+                // Auto-copy to clipboard if possible
+                navigator.clipboard.writeText(data.url).then(() => {
+                    const feedback = document.getElementById('copyFeedback');
+                    feedback.innerText = 'Uploaded & Added to Body!';
+                    feedback.style.display = 'block';
+                    setTimeout(() => {
+                        feedback.style.display = 'none';
+                        feedback.innerText = 'Copied!';
+                    }, 3000);
+                });
+
+                // Save draft with the new image URL and body content
+                saveDraft();
+            } else {
+                alert('Upload failed: ' + (data.error || 'Unknown error'));
+            }
+        } catch (error) {
+            console.error('Error uploading file:', error);
+            alert('An error occurred while uploading.');
+        } finally {
+            pasteZone.innerHTML = originalHtml;
+            pasteZone.style.opacity = '1';
+        }
+    }
+
+    // Paste listener (anywhere on page if focus is not in textarea)
+    window.addEventListener('paste', (e) => {
+        // If they are in the body textarea, they might be pasting text, but if it's an image, we handle it
+        const items = e.clipboardData.items;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].type.indexOf('image') !== -1) {
+                const blob = items[i].getAsFile();
+                uploadFile(blob);
+            }
+        }
+    });
+
+    // Click to focus paste zone (can't really "focus" for paste but encourages user)
+    pasteZone.addEventListener('click', () => {
+        // Just a hint
+        console.log('Paste zone clicked. Ready for Ctrl+V');
+    });
+
+    // Drag and Drop support
+    pasteZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        pasteZone.classList.add('dragover');
+    });
+
+    pasteZone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        pasteZone.classList.remove('dragover');
+    });
+
+    pasteZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        pasteZone.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file) uploadFile(file);
+    });
+
+    // Handle Copy to Clipboard
+    function copyToClipboard() {
+        const copyText = document.getElementById("imageUrlOutput");
+
+        // Select the text field
+        copyText.select();
+        copyText.setSelectionRange(0, 99999); // For mobile devices
+
+        // Copy content
+        navigator.clipboard.writeText(copyText.value).then(() => {
+            const feedback = document.getElementById('copyFeedback');
+            feedback.style.display = 'block';
+            setTimeout(() => {
+                feedback.style.display = 'none';
+            }, 2000);
+        }).catch(err => {
+            console.error('Failed to copy: ', err);
+            // Fallback for older browsers or insecure contexts if needed
+            document.execCommand('copy');
+        });
+    }
+
+    // Validation: Prevent save if image is selected but not uploaded/copied
+    document.getElementById('recipeForm').addEventListener('submit', function (e) {
+        const fileInput = document.getElementById('imageUploadInput');
+        const imageUrlOutput = document.getElementById('imageUrlOutput');
+        const bodyText = document.getElementById('recipe_body').value;
+
+        // Check if user selected a file but hasn't received a URL yet
+        if (fileInput.files.length > 0 && !imageUrlOutput.value) {
+            e.preventDefault();
+            alert('Wait! You selected an image but haven\'t uploaded it yet.\n\nPlease click "Upload Image" and copy the URL into the recipe body before saving.\n\n(If you changed your mind about the image, please clear the file selection).');
+            return false;
+        }
+
+        // Optional: Check if they got the URL but forgot to put it in the body?
+        if (imageUrlOutput.value && !bodyText.includes(imageUrlOutput.value)) {
+            const confirmSave = confirm('You uploaded an image but it doesn\'t look like you pasted the URL into the Recipe Body yet.\n\nSave anyway?');
+            if (!confirmSave) {
+                e.preventDefault();
+                return false;
+            }
+        }
+
+        // Check if there is NO image at all in the body (looking for markdown syntax)
+        if (!bodyText.includes('![')) {
+            const confirmNoImage = confirm('This recipe does not appear to have an image.\n\nYou may have copied the url already. If you did you can just hit ok. If not you may want to add an image and then upload and then copy the url into the recipe body. ');
+            if (!confirmNoImage) {
+                e.preventDefault();
+                return false;
+            }
+        }
+
+        // Clear draft on successful submission
+        localStorage.removeItem(DRAFT_KEY);
+    });
+
+    // --- Draft Logic ---
+    const DRAFT_KEY = 'recipe_draft_{{ recipe.filename if recipe else "new" }}';
+    const recipeForm = document.getElementById('recipeForm');
+    const draftNotification = document.getElementById('draftNotification');
+    const discardDraftBtn = document.getElementById('discardDraftBtn');
+
+    function getFormData() {
+        const formData = new FormData(recipeForm);
+        const data = {};
+        formData.forEach((value, key) => {
+            if (key === 'categories') {
+                if (!data[key]) data[key] = [];
+                data[key].push(value);
+            } else {
+                data[key] = value;
+            }
+        });
+
+        // Include the uploaded image URL if it exists
+        const imageUrl = document.getElementById('imageUrlOutput').value;
+        if (imageUrl) {
+            data.uploaded_image_url = imageUrl;
+        }
+
+        return data;
+    }
+
+    function saveDraft() {
+        const data = getFormData();
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+            data: data,
+            timestamp: new Date().getTime()
+        }));
+    }
+
+    function restoreDraft(draftData) {
+        if (!draftData) return;
+
+        const data = draftData;
+
+        // Populate fields
+        if (data.recipe_name) document.getElementById('recipe_name').value = data.recipe_name;
+        if (data.recipe_difficulty) document.getElementById('recipe_difficulty').value = data.recipe_difficulty;
+        if (data.recipe_body) document.getElementById('recipe_body').value = data.recipe_body;
+
+        // Handle categories
+        if (data.categories) {
+            const checkboxes = recipeForm.querySelectorAll('input[name="categories"]');
+            checkboxes.forEach(cb => {
+                cb.checked = data.categories.includes(cb.value);
+            });
+        }
+
+        // Restore uploaded image URL
+        if (data.uploaded_image_url) {
+            const outputField = document.getElementById('imageUrlOutput');
+            const resultDiv = document.getElementById('uploadResult');
+            outputField.value = data.uploaded_image_url;
+            resultDiv.style.display = 'block';
+        }
+
+        draftNotification.style.display = 'flex';
+    }
+
+    function checkDraft() {
+        const draftStr = localStorage.getItem(DRAFT_KEY);
+        if (!draftStr) return;
+
+        const draft = JSON.parse(draftStr);
+        const currentData = getFormData();
+
+        // Simple comparison to see if draft is different from current form
+        const isDifferent = JSON.stringify(draft.data) !== JSON.stringify(currentData);
+
+        if (isDifferent) {
+            restoreDraft(draft.data);
+        }
+    }
+
+    // Event listeners for auto-save
+    recipeForm.addEventListener('input', saveDraft);
+    recipeForm.addEventListener('change', saveDraft);
+
+    discardDraftBtn.addEventListener('click', () => {
+        if (confirm('Are you sure you want to discard these unsaved changes and revert to the original?')) {
+            localStorage.removeItem(DRAFT_KEY);
+            window.location.reload(); // Quickest way to revert to server state
+        }
+    });
+
+    // Check for draft on load
+    window.addEventListener('DOMContentLoaded', checkDraft);
+</script>
+{% endblock %}

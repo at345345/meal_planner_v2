@@ -1,0 +1,456 @@
+{% extends "base.html" %}
+
+{% block title %}Deep Freeze{% endblock %}
+
+{% block content %}
+<div class="settings-container" style="max-width: 800px;">
+    <h1 style="text-align: center;">❄️ Deep Freeze</h1>
+    <p style="text-align: center; color: var(--md-on-surface-variant); margin-bottom: 30px;">Long-term storage for your meals.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-messages" style="margin: 15px 0;">
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <ul class="nav nav-pills" style="margin-bottom: 20px; display: flex; gap: 10px; justify-content: center;">
+        <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('view_fridge') }}"
+                style="background-color: var(--md-surface-variant); color: var(--md-on-surface-variant); padding: 8px 16px; border-radius: 20px; text-decoration: none;">Fridge</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link active" href="{{ url_for('view_freezer') }}"
+                style="background-color: var(--md-primary); color: var(--md-on-primary); padding: 8px 16px; border-radius: 20px; text-decoration: none;">Freezer</a>
+        </li>
+    </ul>
+
+    <div class="leftover-page-actions">
+        <button onclick="openAddModal()" class="btn btn-success btn-add-leftover">
+            <i class="fas fa-plus-circle"></i> Add to Freezer
+        </button>
+        <a href="{{ url_for('export_freezer') }}" class="btn btn-text">
+            <i class="fas fa-file-export"></i> Export JSON
+        </a>
+        <button onclick="document.getElementById('freezer_import_file').click()" class="btn btn-text">
+            <i class="fas fa-file-import"></i> Import JSON
+        </button>
+        <form id="import-freezer-form" action="{{ url_for('import_freezer') }}" method="post"
+            enctype="multipart/form-data" style="display: none;">
+            <input type="file" name="freezer_file" id="freezer_import_file" accept=".json"
+                onchange="document.getElementById('import-freezer-form').submit();">
+        </form>
+    </div>
+
+    {% if items %}
+    <ul class="fridge-list">
+        {% for item in items %}
+        <li id="fridge-item-{{ item.id }}">
+            <div class="fridge-item-image">
+                {% if item.image_url %}
+                <img src="{{ item.image_url }}" alt="{{ item.name }}" loading="lazy" decoding="async">
+                {% else %}
+                <div class="fridge-item-placeholder">
+                    <i class="fas fa-snowflake fa-lg"></i>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="fridge-item-details">
+                <span class="fridge-item-name">
+                    <i class="fas fa-utensils"></i>
+                    {% if item.filename %}
+                    <a href="{{ url_for('recipe_detail', filename=item.filename, year=current_year, week=current_week, category='dinner') }}"
+                        class="fridge-item-link"
+                        title="View Recipe">
+                        {{ item.name }}
+                    </a>
+                    {% else %}
+                    {{ item.name }}
+                    {% endif %}
+                    <span class="qty-badge" id="qty-badge-{{ item.id }}">x{{ item.quantity }}</span>
+                </span>
+                <span class="fridge-item-age">
+                    Frozen since: {{ item.date }}
+                </span>
+            </div>
+
+            <div class="fridge-actions action-menu">
+                <button type="button" class="btn btn-tonal btn-icon menu-trigger" aria-label="Actions">
+                    <i class="fas fa-ellipsis-v"></i>
+                </button>
+                <div class="action-menu-content">
+                    <button type="button" class="btn btn-text"
+                        onclick="openEditModal({{ item.id }}, {{ item.quantity }}, '{{ item.date }}', {{ item.shelf_life }})"
+                        title="Edit" aria-label="Edit">
+                        <i class="fas fa-edit"></i> Edit
+                    </button>
+                    <button type="button" class="btn btn-text" onclick="thawLeftover({{ item.id }}, this)">
+                        <i class="fas fa-temperature-high"></i> Thaw
+                    </button>
+                    <button type="button" class="btn btn-text" onclick="consumeLeftover({{ item.id }}, this)">
+                        <i class="fas fa-utensils"></i> Eat 1
+                    </button>
+                    <button type="button" class="btn btn-text danger" onclick="consumeLeftover({{ item.id }}, this, true)"
+                        title="Remove All" aria-label="Remove All">
+                        <i class="fas fa-trash"></i> Remove All
+                    </button>
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="no-plan">
+        <p>Your freezer is empty.</p>
+    </div>
+    {% endif %}
+
+</div>
+
+<script>
+    function setDateShortcut(inputId, daysOffset) {
+        const date = new Date();
+        date.setDate(date.getDate() + daysOffset);
+        document.getElementById(inputId).value = date.toISOString().split('T')[0];
+    }
+
+    function thawLeftover(itemId, btn) {
+        if (!confirm('Thaw this item? It will be moved to the Fridge.')) {
+            return;
+        }
+
+        const originalContent = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+        fetch(`/thaw-leftover/${itemId}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const itemElement = document.getElementById(`fridge-item-${itemId}`);
+                    if (itemElement) {
+                        itemElement.style.transition = 'opacity 0.5s ease';
+                        itemElement.style.opacity = '0';
+                        setTimeout(() => {
+                            itemElement.remove();
+                            if (document.querySelectorAll('.fridge-list li').length === 0) {
+                                window.location.reload();
+                            }
+                        }, 500);
+                    }
+                } else {
+                    alert(data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = originalContent;
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Error thawing item');
+                btn.disabled = false;
+                btn.innerHTML = originalContent;
+            });
+    }
+
+    function consumeLeftover(itemId, btn, consumeAll = false) {
+        let msg = consumeAll ? 'Remove ALL servings of this item from freezer?' : 'Eat one serving (track as consumed)?';
+        if (!confirm(msg)) {
+            return;
+        }
+
+        const originalContent = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+        fetch(`/consume-leftover/${itemId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ consume_all: consumeAll })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (data.is_consumed) {
+                        const itemElement = document.getElementById(`fridge-item-${itemId}`);
+                        if (itemElement) {
+                            itemElement.style.transition = 'opacity 0.5s ease';
+                            itemElement.style.opacity = '0';
+                            setTimeout(() => {
+                                itemElement.remove();
+                                if (document.querySelectorAll('.fridge-list li').length === 0) {
+                                    window.location.reload();
+                                }
+                            }, 500);
+                        }
+                    } else {
+                        // Just decremented
+                        const badge = document.getElementById(`qty-badge-${itemId}`);
+                        if (badge) badge.innerText = `x${data.quantity}`;
+                        btn.innerHTML = originalContent;
+                        btn.disabled = false;
+                    }
+                } else {
+                    alert(data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = originalContent;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Could not remove item.');
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+            });
+    }
+
+    function openEditModal(id, quantity, date, shelfLife) {
+        document.getElementById('edit-item-id').value = id;
+        document.getElementById('edit-quantity').value = quantity;
+        document.getElementById('edit-date').value = date;
+        document.getElementById('edit-shelf-life').value = shelfLife;
+        document.getElementById('edit-modal').classList.add('open');
+    }
+
+    function closeEditModal() {
+        document.getElementById('edit-modal').classList.remove('open');
+    }
+
+    function saveLeftover() {
+        const id = document.getElementById('edit-item-id').value;
+        const quantity = document.getElementById('edit-quantity').value;
+        const date = document.getElementById('edit-date').value;
+        const shelfLife = document.getElementById('edit-shelf-life').value;
+
+        const btn = document.getElementById('edit-save-btn');
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+        fetch(`/update-leftover/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                quantity: quantity,
+                date_cooked: date,
+                shelf_life: shelfLife
+            })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.reload();
+                } else {
+                    alert('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error updating item.');
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            });
+    }
+
+    function openAddModal() {
+        // Fetch recipes if datalist is empty
+        const dl = document.getElementById('recipe-options');
+        if (dl.children.length === 0) {
+            fetch('/api/recipes')
+                .then(res => res.json())
+                .then(recipes => {
+                    recipes.forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r.title;
+                        opt.dataset.filename = r.filename;
+                        dl.appendChild(opt);
+                    });
+                });
+        }
+
+        // Reset form
+        document.getElementById('add-recipe-input').value = '';
+        document.getElementById('add-quantity').value = 1;
+        document.getElementById('add-date').value = new Date().toISOString().split('T')[0];
+        document.getElementById('add-shelf-life').value = 90;
+        document.getElementById('add-modal').classList.add('open');
+    }
+
+    function closeAddModal() {
+        document.getElementById('add-modal').classList.remove('open');
+    }
+
+    function saveNewLeftover() {
+        const recipeName = document.getElementById('add-recipe-input').value;
+        const quantity = document.getElementById('add-quantity').value;
+        const date = document.getElementById('add-date').value;
+        const shelfLife = document.getElementById('add-shelf-life').value;
+
+        if (!recipeName) {
+            alert('Please select or enter a recipe name.');
+            return;
+        }
+
+        // Find filename if it exists in datalist
+        let filename = '';
+        const options = document.getElementById('recipe-options').options;
+        for (let i = 0; i < options.length; i++) {
+            if (options[i].value === recipeName) {
+                filename = options[i].dataset.filename;
+                break;
+            }
+        }
+
+        const btn = document.getElementById('add-save-btn');
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+
+        const payload = {
+            recipe_name: recipeName,
+            date_cooked: date,
+            filename: filename,
+            fridge_quantity: 0,
+            fridge_shelf_life: 7,
+            freezer_quantity: quantity,
+            freezer_shelf_life: shelfLife
+        };
+
+        fetch('/log-cooked-recipe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.reload();
+                } else {
+                    alert('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error adding item.');
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            });
+    }
+
+    window.onclick = function (event) {
+        const editModal = document.getElementById('edit-modal');
+        const addModal = document.getElementById('add-modal');
+        if (event.target == editModal) {
+            closeEditModal();
+        }
+        if (event.target == addModal) {
+            closeAddModal();
+        }
+    }
+
+    document.addEventListener('click', function (e) {
+        const trigger = e.target.closest('.menu-trigger');
+        if (trigger) {
+            e.stopPropagation();
+            const actionMenu = trigger.closest('.action-menu');
+            const menuContent = actionMenu ? actionMenu.querySelector('.action-menu-content') : null;
+
+            document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+                if (menu !== menuContent) {
+                    menu.classList.remove('show');
+                }
+            });
+
+            if (menuContent) {
+                menuContent.classList.toggle('show');
+            }
+            return;
+        }
+
+        const insideMenuContent = e.target.closest('.action-menu-content');
+        if (insideMenuContent) {
+            insideMenuContent.classList.remove('show');
+            return;
+        }
+
+        document.querySelectorAll('.action-menu-content.show').forEach(menu => {
+            menu.classList.remove('show');
+        });
+    });
+</script>
+
+<!-- Edit Modal -->
+<div id="edit-modal" class="md-modal">
+    <div class="md-modal-content">
+        <button type="button" class="md-modal-close" onclick="closeEditModal()" aria-label="Close">&times;</button>
+        <h2>Edit Item</h2>
+        <form id="edit-form">
+            <input type="hidden" id="edit-item-id">
+            <div class="md-field">
+                <label for="edit-quantity">Quantity:</label>
+                <input type="number" id="edit-quantity" name="quantity" min="0">
+            </div>
+            <div class="md-field">
+                <label for="edit-date">Date Cooked:</label>
+                <div class="md-date-shortcuts">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setDateShortcut('edit-date', 0)">Today</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setDateShortcut('edit-date', -1)">Yesterday</button>
+                </div>
+                <input type="date" id="edit-date" name="date_cooked">
+            </div>
+            <div class="md-field">
+                <label for="edit-shelf-life">Shelf Life (days):</label>
+                <input type="number" id="edit-shelf-life" name="shelf_life" min="1">
+            </div>
+            <div class="md-modal-footer">
+                <button type="button" class="btn btn-text" onclick="closeEditModal()">Cancel</button>
+                <button type="button" id="edit-save-btn" onclick="saveLeftover()" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Modal -->
+<div id="add-modal" class="md-modal">
+    <div class="md-modal-content">
+        <button type="button" class="md-modal-close" onclick="closeAddModal()" aria-label="Close">&times;</button>
+        <h2>Add to Freezer</h2>
+        <form id="add-form">
+            <div class="md-field">
+                <label for="add-recipe-input">Recipe Name:</label>
+                <input type="text" id="add-recipe-input" list="recipe-options" placeholder="Start typing or select...">
+                <datalist id="recipe-options"></datalist>
+            </div>
+            <div class="md-field-row">
+                <div class="md-field">
+                    <label for="add-quantity">Quantity:</label>
+                    <input type="number" id="add-quantity" name="quantity" min="1" value="1">
+                </div>
+                <div class="md-field">
+                    <label for="add-shelf-life">Days Good For:</label>
+                    <input type="number" id="add-shelf-life" name="shelf_life" min="1" value="90">
+                </div>
+            </div>
+            <div class="md-field">
+                <label for="add-date">Date Cooked:</label>
+                <div class="md-date-shortcuts">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setDateShortcut('add-date', 0)">Today</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setDateShortcut('add-date', -1)">Yesterday</button>
+                </div>
+                <input type="date" id="add-date" name="date_cooked">
+            </div>
+            <div class="md-modal-footer">
+                <button type="button" class="btn btn-text" onclick="closeAddModal()">Cancel</button>
+                <button type="button" id="add-save-btn" onclick="saveNewLeftover()" class="btn btn-success">Add to Freezer</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

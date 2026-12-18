@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Plan History - {{ category.title() }}{% endblock %}
+
+{% block content %}
+<div class="history-container">
+    <a href="{{ url_for('display_plan', year=year, week=week, category=category) }}" class="back-link">&larr; Back to {{
+        category.title() }} Plan</a>
+    <h1 style="text-transform: capitalize;">Plan History for {{ category }}</h1>
+    <p>The last 10 published plans are saved here.</p>
+
+
+    {% if history %}
+    <div class="history-list">
+        {% for entry in history %}
+        <div class="history-card">
+            <div class="history-card-header">
+                <h3>Plan from {{ entry.start_date }}</h3>
+                <form action="{{ url_for('restore_plan', year=year, week=week, category=category, doc_id=entry.id) }}"
+                    method="post">
+                    <button type="submit" class="btn btn-secondary">Restore to Week {{ week }}</button>
+                </form>
+            </div>
+            <ul class="history-recipe-list">
+                {% for day in entry.plan %}
+                <li>
+                    <strong>{{ day.day_name }}:</strong>
+                    {% if day.recipe and day.recipe.filename != 'none' %}
+                    {{ day.recipe.title }}
+                    {% elif day.recipe %}
+                    {{ day.recipe.title }}
+                    {% else %}
+                    <em>No Meal Assigned</em>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="no-plan" style="margin-top: 20px;">
+        <p>No history found for this category. Go to the plan page and click "Publish Plan" to save a plan.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

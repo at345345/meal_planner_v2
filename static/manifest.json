@@ -1,0 +1,16 @@
+{
+  "name": "Meal Planner",
+  "short_name": "Meals",
+  "description": "Weekly meal planning and fridge management.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fdfcff",
+  "theme_color": "#5c67f2",
+  "icons": [
+    {
+      "src": "/static/icons/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}
